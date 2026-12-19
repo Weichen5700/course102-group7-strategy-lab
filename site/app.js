@@ -278,7 +278,7 @@
       : `${sc.periodLabel}`;
 
     $('kpiFinal').textContent = fmtUsd(sel.finalUsd);
-    $('kpiFinalSub').innerHTML = `淨利 <strong>${fmtUsd(sel.netProfitUsd)}</strong>（較 SPY <span class="${diffSpy >= 0 ? 'pos' : 'neg'}">${diffSpy >= 0 ? '+' : '-'}${fmtWan(Math.abs(diffSpy))}</span>）`;
+    $('kpiFinalSub').innerHTML = `淨利 <strong>${fmtUsd(sel.netProfitUsd)}</strong> <span style="white-space:nowrap;">（較 SPY <span class="${diffSpy >= 0 ? 'pos' : 'neg'}">${diffSpy >= 0 ? '+' : '-'}${fmtWan(Math.abs(diffSpy))}</span>）</span>`;
 
     $('kpiCagr').textContent = fmtPct(sel.cagrPct);
     $('kpiCagrSub').textContent = `總報酬 ${fmtPct(sel.totalReturnPct)} · 夏普 ${sel.sharpe}`;
@@ -606,7 +606,7 @@
         caption: '數據來源：課堂 2000–2026 年度報酬表（2022 年股債齊跌，唯獨商品 PDBC +19.2% 與短債 +1.4% 逆勢上漲）',
         loadPlanId: 'p_spy100',
         points: [
-          { tag: '數據鐵證 01', title: '單一資產無永遠贏家', num: '2022 年 SPY -18.2% · 0050(USD) -29.1%', body: '從右側長條圖可一眼看到：2022 年股市與中債 IEF（-15.2%）全面重挫，沒有單一商品能無條件年年領先。' },
+          { tag: '數據鐵證 01', title: '單一資產無永遠贏家', num: '2022 年 SPY -18.2% · 0050(USD) -29.1%', body: '從左側長條圖可一眼看到：2022 年股市與中債 IEF（-15.2%）全面重挫，沒有單一商品能無條件年年領先。' },
           { tag: '數據鐵證 02', title: 'PDBC 是老師用心挑的抗通膨王牌', num: '2022 年 PDBC 逆勢狂飆 +19.24%', body: '面對惡性通膨與能源衝擊，大宗商品 PDBC、短債 T-Bill（+1.38%）與黃金 GLD（-0.77%）成了唯三護盤英雄！' }
         ]
       },

@@ -598,13 +598,13 @@ button, input, select { font: inherit; }
   border: 1px solid var(--border-light);
   border-radius: 10px;
 }
-table { inline-size: 100%; border-collapse: separate; border-spacing: 0; font-size: 0.85rem; font-variant-numeric: tabular-nums; }
+table { inline-size: 100%; border-collapse: separate; border-spacing: 0; font-size: 0.82rem; font-variant-numeric: tabular-nums; }
 caption { text-align: start; padding: 0.55rem 0.8rem; font-weight: 700; font-size: 0.83rem; color: var(--ink-muted); background: var(--surface-alt); border-block-end: 1px solid var(--border-light); }
 thead { position: sticky; inset-block-start: 0; z-index: 3; }
-thead th { background: #f1f5f9; color: #1e293b; font-weight: 800; text-align: end; padding: 0.6rem 0.7rem; border-block-end: 2px solid var(--border); white-space: nowrap; }
+thead th { background: #f1f5f9; color: #1e293b; font-weight: 800; text-align: end; padding: 0.52rem 0.5rem; border-block-end: 2px solid var(--border); white-space: nowrap; }
 thead th:first-child { text-align: start; position: sticky; inset-inline-start: 0; z-index: 4; }
-tbody th { position: sticky; inset-inline-start: 0; z-index: 1; background: var(--surface); text-align: start; font-weight: 700; padding: 0.56rem 0.7rem; border-block-end: 1px solid var(--border-light); border-inline-end: 1px solid var(--border-light); white-space: nowrap; }
-tbody td { text-align: end; padding: 0.56rem 0.7rem; border-block-end: 1px solid var(--border-light); white-space: nowrap; }
+tbody th { position: sticky; inset-inline-start: 0; z-index: 1; background: var(--surface); text-align: start; font-weight: 700; padding: 0.48rem 0.5rem; border-block-end: 1px solid var(--border-light); border-inline-end: 1px solid var(--border-light); white-space: nowrap; }
+tbody td { text-align: end; padding: 0.48rem 0.5rem; border-block-end: 1px solid var(--border-light); white-space: nowrap; }
 tbody tr.strat-row { cursor: pointer; }
 tbody tr.strat-row:hover, tbody tr.strat-row:hover th { background: #f8fafc; }
 tbody tr.strat-row.is-selected, tbody tr.strat-row.is-selected th { background: #eff6ff; }

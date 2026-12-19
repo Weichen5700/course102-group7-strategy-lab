@@ -748,6 +748,17 @@
     ctx.fillStyle = '#334155';
     ctx.fillText('年化波動度（越靠左越穩，越靠上賺越快）', padL + pw / 2, H - 6);
 
+    const labelOffsets = {
+      GLD: { align: 'center', dx: 0, dy: -14 },
+      TW0050_USD: { align: 'center', dx: 0, dy: 21 },
+      SPY: { align: 'left', dx: 13, dy: 4 },
+      PDBC: { align: 'center', dx: 0, dy: 21 },
+      IEF: { align: 'left', dx: 13, dy: 4 },
+      TBILL: { align: 'left', dx: 13, dy: 4 },
+      QQQ: { align: 'center', dx: 0, dy: -15 },
+      SPMO: { align: 'right', dx: -14, dy: -6 },
+      SPLV: { align: 'right', dx: -13, dy: 4 }
+    };
     for (const st of stats) {
       const xp = xOf(st.vol), yp = yOf(st.cagr);
       ctx.save();
@@ -759,11 +770,11 @@
       ctx.strokeStyle = st.isAdv ? '#0f172a' : '#ffffff';
       ctx.stroke();
       ctx.fillStyle = '#0f172a';
-      ctx.font = `bold 11.5px ${FONT}`;
-      ctx.textAlign = xp > padL + pw * 0.72 ? 'right' : 'left';
-      const off = xp > padL + pw * 0.72 ? -14 : 14;
+      ctx.font = `bold 11px ${FONT}`;
+      const offCfg = labelOffsets[st.key] || { align: xp > padL + pw * 0.72 ? 'right' : 'left', dx: xp > padL + pw * 0.72 ? -14 : 14, dy: 4 };
+      ctx.textAlign = offCfg.align;
       const tag = st.isAdv ? `★${st.name.split(' ')[0]}` : st.name.split(' ')[0];
-      ctx.fillText(`${tag} (${st.cagr.toFixed(1)}%)`, xp + off, yp + 4);
+      ctx.fillText(`${tag} (${st.cagr.toFixed(1)}%)`, xp + offCfg.dx, yp + offCfg.dy);
       ctx.restore();
     }
   }
@@ -881,13 +892,13 @@
       ctx.fillStyle = '#fbbf24'; ctx.font = `bold 12px ${FONT}`; ctx.textAlign = 'left';
       ctx.fillText('2020–2026 回撤解剖：為何 SPY 錯過 -38%，而 0050 跌破？', padL, 20);
 
-      // 水平觸發門檻線
-      [[-28, '#38bdf8', '-28% 推薦'], [-30, '#4ade80', '-30% 改良'], [-38, '#f87171', '-38% 書上']].forEach(([lvl, col, lbl]) => {
+      // 水平觸發門檻線（調整垂直間距避免 -28% 與 -30% 貼太近）
+      [[-28, '#38bdf8', '-28% 推薦', -3], [-30, '#4ade80', '-30% 改良', 11], [-38, '#f87171', '-38% 書上', 4]].forEach(([lvl, col, lbl, dy]) => {
         ctx.save();
         ctx.strokeStyle = col; ctx.lineWidth = 1.6; ctx.setLineDash([6, 4]);
         ctx.beginPath(); ctx.moveTo(padL, yOf(lvl)); ctx.lineTo(padL + pw, yOf(lvl)); ctx.stroke();
         ctx.fillStyle = col; ctx.font = `bold 11px ${FONT}`; ctx.textAlign = 'left';
-        ctx.fillText(lbl, padL + pw + 6, yOf(lvl) + 4);
+        ctx.fillText(lbl, padL + pw + 6, yOf(lvl) + dy);
         ctx.restore();
       });
 

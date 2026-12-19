@@ -605,13 +605,13 @@ button, input, select { font: inherit; }
   border: 1px solid var(--border-light);
   border-radius: 10px;
 }
-table { inline-size: 100%; border-collapse: separate; border-spacing: 0; font-size: 0.85rem; font-variant-numeric: tabular-nums; }
+table { inline-size: 100%; border-collapse: separate; border-spacing: 0; font-size: 0.82rem; font-variant-numeric: tabular-nums; }
 caption { text-align: start; padding: 0.55rem 0.8rem; font-weight: 700; font-size: 0.83rem; color: var(--ink-muted); background: var(--surface-alt); border-block-end: 1px solid var(--border-light); }
 thead { position: sticky; inset-block-start: 0; z-index: 3; }
-thead th { background: #f1f5f9; color: #1e293b; font-weight: 800; text-align: end; padding: 0.6rem 0.7rem; border-block-end: 2px solid var(--border); white-space: nowrap; }
+thead th { background: #f1f5f9; color: #1e293b; font-weight: 800; text-align: end; padding: 0.52rem 0.5rem; border-block-end: 2px solid var(--border); white-space: nowrap; }
 thead th:first-child { text-align: start; position: sticky; inset-inline-start: 0; z-index: 4; }
-tbody th { position: sticky; inset-inline-start: 0; z-index: 1; background: var(--surface); text-align: start; font-weight: 700; padding: 0.56rem 0.7rem; border-block-end: 1px solid var(--border-light); border-inline-end: 1px solid var(--border-light); white-space: nowrap; }
-tbody td { text-align: end; padding: 0.56rem 0.7rem; border-block-end: 1px solid var(--border-light); white-space: nowrap; }
+tbody th { position: sticky; inset-inline-start: 0; z-index: 1; background: var(--surface); text-align: start; font-weight: 700; padding: 0.48rem 0.5rem; border-block-end: 1px solid var(--border-light); border-inline-end: 1px solid var(--border-light); white-space: nowrap; }
+tbody td { text-align: end; padding: 0.48rem 0.5rem; border-block-end: 1px solid var(--border-light); white-space: nowrap; }
 tbody tr.strat-row { cursor: pointer; }
 tbody tr.strat-row:hover, tbody tr.strat-row:hover th { background: #f8fafc; }
 tbody tr.strat-row.is-selected, tbody tr.strat-row.is-selected th { background: #eff6ff; }
@@ -2928,6 +2928,17 @@ window.COURSE102_DATA = {"generatedAt":"2026-12-19","dates":["1999-12-31","2000-
     ctx.fillStyle = '#334155';
     ctx.fillText('年化波動度（越靠左越穩，越靠上賺越快）', padL + pw / 2, H - 6);
 
+    const labelOffsets = {
+      GLD: { align: 'center', dx: 0, dy: -14 },
+      TW0050_USD: { align: 'center', dx: 0, dy: 21 },
+      SPY: { align: 'left', dx: 13, dy: 4 },
+      PDBC: { align: 'center', dx: 0, dy: 21 },
+      IEF: { align: 'left', dx: 13, dy: 4 },
+      TBILL: { align: 'left', dx: 13, dy: 4 },
+      QQQ: { align: 'center', dx: 0, dy: -15 },
+      SPMO: { align: 'right', dx: -14, dy: -6 },
+      SPLV: { align: 'right', dx: -13, dy: 4 }
+    };
     for (const st of stats) {
       const xp = xOf(st.vol), yp = yOf(st.cagr);
       ctx.save();
@@ -2939,11 +2950,11 @@ window.COURSE102_DATA = {"generatedAt":"2026-12-19","dates":["1999-12-31","2000-
       ctx.strokeStyle = st.isAdv ? '#0f172a' : '#ffffff';
       ctx.stroke();
       ctx.fillStyle = '#0f172a';
-      ctx.font = `bold 11.5px ${FONT}`;
-      ctx.textAlign = xp > padL + pw * 0.72 ? 'right' : 'left';
-      const off = xp > padL + pw * 0.72 ? -14 : 14;
+      ctx.font = `bold 11px ${FONT}`;
+      const offCfg = labelOffsets[st.key] || { align: xp > padL + pw * 0.72 ? 'right' : 'left', dx: xp > padL + pw * 0.72 ? -14 : 14, dy: 4 };
+      ctx.textAlign = offCfg.align;
       const tag = st.isAdv ? `★${st.name.split(' ')[0]}` : st.name.split(' ')[0];
-      ctx.fillText(`${tag} (${st.cagr.toFixed(1)}%)`, xp + off, yp + 4);
+      ctx.fillText(`${tag} (${st.cagr.toFixed(1)}%)`, xp + offCfg.dx, yp + offCfg.dy);
       ctx.restore();
     }
   }
@@ -3061,13 +3072,13 @@ window.COURSE102_DATA = {"generatedAt":"2026-12-19","dates":["1999-12-31","2000-
       ctx.fillStyle = '#fbbf24'; ctx.font = `bold 12px ${FONT}`; ctx.textAlign = 'left';
       ctx.fillText('2020–2026 回撤解剖：為何 SPY 錯過 -38%，而 0050 跌破？', padL, 20);
 
-      // 水平觸發門檻線
-      [[-28, '#38bdf8', '-28% 推薦'], [-30, '#4ade80', '-30% 改良'], [-38, '#f87171', '-38% 書上']].forEach(([lvl, col, lbl]) => {
+      // 水平觸發門檻線（調整垂直間距避免 -28% 與 -30% 貼太近）
+      [[-28, '#38bdf8', '-28% 推薦', -3], [-30, '#4ade80', '-30% 改良', 11], [-38, '#f87171', '-38% 書上', 4]].forEach(([lvl, col, lbl, dy]) => {
         ctx.save();
         ctx.strokeStyle = col; ctx.lineWidth = 1.6; ctx.setLineDash([6, 4]);
         ctx.beginPath(); ctx.moveTo(padL, yOf(lvl)); ctx.lineTo(padL + pw, yOf(lvl)); ctx.stroke();
         ctx.fillStyle = col; ctx.font = `bold 11px ${FONT}`; ctx.textAlign = 'left';
-        ctx.fillText(lbl, padL + pw + 6, yOf(lvl) + 4);
+        ctx.fillText(lbl, padL + pw + 6, yOf(lvl) + dy);
         ctx.restore();
       });
 
@@ -3471,7 +3482,7 @@ window.COURSE102_DATA = {"generatedAt":"2026-12-19","dates":["1999-12-31","2000-
       : `${sc.periodLabel}`;
 
     $('kpiFinal').textContent = fmtUsd(sel.finalUsd);
-    $('kpiFinalSub').innerHTML = `淨利 <strong>${fmtUsd(sel.netProfitUsd)}</strong>（較 SPY <span class="${diffSpy >= 0 ? 'pos' : 'neg'}">${diffSpy >= 0 ? '+' : '-'}${fmtWan(Math.abs(diffSpy))}</span>）`;
+    $('kpiFinalSub').innerHTML = `淨利 <strong>${fmtUsd(sel.netProfitUsd)}</strong> <span style="white-space:nowrap;">（較 SPY <span class="${diffSpy >= 0 ? 'pos' : 'neg'}">${diffSpy >= 0 ? '+' : '-'}${fmtWan(Math.abs(diffSpy))}</span>）</span>`;
 
     $('kpiCagr').textContent = fmtPct(sel.cagrPct);
     $('kpiCagrSub').textContent = `總報酬 ${fmtPct(sel.totalReturnPct)} · 夏普 ${sel.sharpe}`;
@@ -3799,7 +3810,7 @@ window.COURSE102_DATA = {"generatedAt":"2026-12-19","dates":["1999-12-31","2000-
         caption: '數據來源：課堂 2000–2026 年度報酬表（2022 年股債齊跌，唯獨商品 PDBC +19.2% 與短債 +1.4% 逆勢上漲）',
         loadPlanId: 'p_spy100',
         points: [
-          { tag: '數據鐵證 01', title: '單一資產無永遠贏家', num: '2022 年 SPY -18.2% · 0050(USD) -29.1%', body: '從右側長條圖可一眼看到：2022 年股市與中債 IEF（-15.2%）全面重挫，沒有單一商品能無條件年年領先。' },
+          { tag: '數據鐵證 01', title: '單一資產無永遠贏家', num: '2022 年 SPY -18.2% · 0050(USD) -29.1%', body: '從左側長條圖可一眼看到：2022 年股市與中債 IEF（-15.2%）全面重挫，沒有單一商品能無條件年年領先。' },
           { tag: '數據鐵證 02', title: 'PDBC 是老師用心挑的抗通膨王牌', num: '2022 年 PDBC 逆勢狂飆 +19.24%', body: '面對惡性通膨與能源衝擊，大宗商品 PDBC、短債 T-Bill（+1.38%）與黃金 GLD（-0.77%）成了唯三護盤英雄！' }
         ]
       },
