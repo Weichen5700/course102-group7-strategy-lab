@@ -21,16 +21,17 @@ def main():
     assert not missing, f"Missing DOM IDs in index.html: {missing}"
     print(f"[PASS] All {len(referenced_ids)} static DOM IDs referenced in app.js exist in index.html!")
 
-    # 2. Generate root index.html for GitHub Pages (referencing site/*)
+    # 2. Generate root index.html for GitHub Pages (referencing site/* with cache-busting version query)
+    ver = "20261220v2"
     root_html = (
-        html.replace('href="styles.css"', 'href="site/styles.css"')
-        .replace('src="data.js"', 'src="site/data.js"')
-        .replace('src="engine.js"', 'src="site/engine.js"')
-        .replace('src="charts.js"', 'src="site/charts.js"')
-        .replace('src="app.js"', 'src="site/app.js"')
+        html.replace('href="styles.css"', f'href="site/styles.css?v={ver}"')
+        .replace('src="data.js"', f'src="site/data.js?v={ver}"')
+        .replace('src="engine.js"', f'src="site/engine.js?v={ver}"')
+        .replace('src="charts.js"', f'src="site/charts.js?v={ver}"')
+        .replace('src="app.js"', f'src="site/app.js?v={ver}"')
     )
     (GOOGLE_DIR / "index.html").write_text(root_html, encoding="utf-8")
-    print("[PASS] Synced root index.html for GitHub Pages.")
+    print(f"[PASS] Synced root index.html for GitHub Pages (cache-buster ?v={ver}).")
 
     # 3. Bundle single-file portable HTML for classroom offline presentation
     bundled = html.replace('<link rel="stylesheet" href="styles.css">', f"<style>\n{css}\n</style>")
