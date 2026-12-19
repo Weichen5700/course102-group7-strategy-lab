@@ -1,0 +1,35 @@
+import re
+from pathlib import Path
+
+BASE_DIR = Path(__file__).resolve().parents[2]
+GOOGLE_DIR = BASE_DIR / "Google"
+SITE_DIR = GOOGLE_DIR / "site"
+
+
+def main():
+    html = (SITE_DIR / "index.html").read_text(encoding="utf-8")
+    css = (SITE_DIR / "styles.css").read_text(encoding="utf-8")
+    data_js = (SITE_DIR / "data.js").read_text(encoding="utf-8")
+    engine_js = (SITE_DIR / "engine.js").read_text(encoding="utf-8")
+    app_js = (SITE_DIR / "app.js").read_text(encoding="utf-8")
+
+    # 1. Cross-check all $('id') references in app.js against index.html static + dynamic IDs
+    referenced_ids = set(re.findall(r"\$\('([a-zA-Z0-9_]+)'\)", app_js))
+    html_ids = set(re.findall(r'id="([a-zA-Z0-9_]+)"', html))
+    missing = referenced_ids - html_ids
+    assert not missing, f"Missing DOM IDs in index.html: {missing}"
+    print(f"[PASS] All {len(referenced_ids)} static DOM IDs referenced in app.js exist in index.html!")
+
+    # 2. Bundle single-file portable HTML for classroom presentation
+    bundled = html.replace('<link rel="stylesheet" href="styles.css">', f"<style>\n{css}\n</style>")
+    bundled = bundled.replace('<script src="data.js"></script>', f"<script>\n{data_js}\n</script>")
+    bundled = bundled.replace('<script src="engine.js"></script>', f"<script>\n{engine_js}\n</script>")
+    bundled = bundled.replace('<script src="app.js"></script>', f"<script>\n{app_js}\n</script>")
+
+    out_single = GOOGLE_DIR / "102課程_全組PK戰情與簡報系統_單檔離線版.html"
+    out_single.write_text(bundled, encoding="utf-8")
+    print(f"[PASS] Bundled portable single-file HTML: {out_single} ({out_single.stat().st_size / 1024:.1f} KB)")
+
+
+if __name__ == "__main__":
+    main()

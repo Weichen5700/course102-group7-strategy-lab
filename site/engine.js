@@ -1,0 +1,766 @@
+// 102 課程全組別 PK 戰情室 — 前端毫秒級逐日回測與動態攻擊模擬引擎
+(function (global) {
+  'use strict';
+
+  const ASSET_KEYS = ['SPY', 'TW0050_USD', 'QQQ', 'SPMO', 'SPLV', 'TBILL', 'IEF', 'GLD', 'PDBC'];
+  const DEFENSE_ORDER = ['TBILL', 'IEF', 'GLD', 'PDBC', 'SPLV'];
+  const EQUITY_SET = new Set(['SPY', 'TW0050_USD', 'TW0050_TWD', 'QQQ', 'SPMO', 'SPLV']);
+
+  function resolveKey(key, useTwd0050) {
+    if (key === 'TW0050_USD' && useTwd0050) return 'TW0050_TWD';
+    return key;
+  }
+
+  /**
+   * 執行單一策略於指定區間 [startIdx, endIdx] 之逐日精確回測
+   * @param {Object} data - window.COURSE102_DATA
+   * @param {Object} scenario - { startIdx, endIdx, ... }
+   * @param {Object} plan - 策略設定：
+   *   {
+   *     id, name, category, color, dashed,
+   *     initialCapital: 1000000,
+   *     annualAddition: 0,
+   *     useTwd0050: false,
+   *     rebalance: 'YE' | 'QE' | 'NONE',
+   *     mode: 'lump' | 'cash_dca',
+   *     dcaMonths: 36,
+   *     dcaDipBoost: false,
+   *     weights: { SPY: 30, TW0050_USD: 30, TBILL: 20, IEF: 20, ... }, // 合計 100
+   *     attack: {
+   *       enabled: false,
+   *       signalMode: 'spy' | 'dual', // 'spy': 單看 SPY; 'dual': 台美/雙核心各自獨立監控
+   *       dropPct: 30,                // 累積下跌幾 % 發動攻擊 (例: 38, 30, 28, 25, 20)
+   *       cutDefensePct: 100,         // 願意割多少比例的防禦資產過去 (25 ~ 100, 或 95 代表留5%底倉)
+   *       buyTarget: 'pro_rata' | 'SPY' | 'QQQ' | 'SPMO' | 'TW0050_USD',
+   *       exitMode: 'prev_peak' | 'peak_plus_10' | 'rebound_50'
+   *     }
+   *   }
+   */
+  function runBacktest(data, scenario, plan) {
+    const dates = data.dates;
+    const sIdx = scenario.startIdx;
+    const eIdx = scenario.endIdx;
+    const len = eIdx - sIdx + 1;
+    const initCap = Number(plan.initialCapital) > 0 ? Number(plan.initialCapital) : 1000000;
+    const annualAdd = Number(plan.annualAddition) >= 0 ? Number(plan.annualAddition) : 0;
+    const useTwd = Boolean(plan.useTwd0050);
+
+    // 正規化權重 (0 ~ 1)
+    const rawW = {};
+    let wSum = 0;
+    for (const k of ASSET_KEYS) {
+      const v = Math.max(0, Number(plan.weights?.[k] || 0));
+      rawW[k] = v;
+      wSum += v;
+    }
+    if (wSum <= 1e-9) {
+      rawW.SPY = 100;
+      wSum = 100;
+    }
+    const activeKeys = ASSET_KEYS.filter(k => rawW[k] > 0 || (plan.attack?.enabled && plan.attack?.buyTarget === k) || (plan.mode === 'cash_dca' && k === 'TBILL'));
+    const cols = activeKeys.map(k => resolveKey(k, useTwd));
+    const wBase = activeKeys.map(k => rawW[k] / wSum);
+    const seriesArr = cols.map(c => data.series[c]);
+    const tbillArr = data.series.TBILL;
+    const spyArr = data.series.SPY;
+    const twArr = data.series[useTwd ? 'TW0050_TWD' : 'TW0050_USD'];
+
+    const nav = new Float64Array(len);
+    const ddArr = new Float64Array(len);
+    const defRatioArr = new Float64Array(len);
+    let totalInvested = initCap;
+    const trades = [];
+
+    // 計算哪些 activeKeys 屬於防禦池 (優先順序依 DEFENSE_ORDER: TBILL -> IEF -> GLD -> PDBC)
+    const defOrderIdx = [];
+    for (const dk of ['TBILL', 'IEF', 'GLD', 'PDBC']) {
+      const pos = activeKeys.indexOf(dk);
+      if (pos >= 0 && wBase[pos] > 0) defOrderIdx.push(pos);
+    }
+    const origDefShare = defOrderIdx.reduce((acc, idx) => acc + wBase[idx], 0);
+
+    // 計算股票目標分配權重
+    function getAttackBuyWeights(specificKey) {
+      const out = new Float64Array(activeKeys.length);
+      if (specificKey && specificKey !== 'pro_rata') {
+        const idx = activeKeys.indexOf(specificKey);
+        if (idx >= 0) {
+          out[idx] = 1.0;
+          return out;
+        }
+      }
+      let eqSum = 0;
+      for (let j = 0; j < activeKeys.length; j++) {
+        if (!defOrderIdx.includes(j)) eqSum += wBase[j];
+      }
+      if (eqSum > 1e-9) {
+        for (let j = 0; j < activeKeys.length; j++) {
+          if (!defOrderIdx.includes(j)) out[j] = wBase[j] / eqSum;
+        }
+      } else {
+        const spyPos = activeKeys.indexOf('SPY');
+        if (spyPos >= 0) out[spyPos] = 1.0;
+        else out[0] = 1.0;
+      }
+      return out;
+    }
+
+    const holdings = new Float64Array(activeKeys.length);
+    const isCashDca = plan.mode === 'cash_dca';
+    const tbillPos = activeKeys.indexOf('TBILL');
+
+    // 高現金保留 + 定期定額 (DCA) 初始化
+    let cashFloorRatio = 0;
+    let baseMonthlyBuy = 0;
+    let dcaEqWeights = new Float64Array(activeKeys.length);
+    let dcaBoostActive = false;
+    let dcaSpyPeak = spyArr[sIdx];
+    let dcaTwPeak = twArr[sIdx];
+
+    if (isCashDca && tbillPos >= 0) {
+      holdings[tbillPos] = initCap;
+      cashFloorRatio = wBase[tbillPos]; // 以使用者設定的 TBILL 比重作為永久保留高現金安全墊
+      const investableRatio = Math.max(0, 1.0 - cashFloorRatio);
+      const months = Math.max(6, Number(plan.dcaMonths) || 36);
+      baseMonthlyBuy = (initCap * investableRatio) / months;
+      if (investableRatio > 1e-9) {
+        for (let j = 0; j < activeKeys.length; j++) {
+          if (j !== tbillPos) dcaEqWeights[j] = wBase[j] / investableRatio;
+        }
+      }
+    } else {
+      for (let j = 0; j < activeKeys.length; j++) {
+        holdings[j] = initCap * wBase[j];
+      }
+    }
+
+    nav[0] = initCap;
+    ddArr[0] = 0;
+    defRatioArr[0] = isCashDca ? 1.0 : origDefShare;
+
+    let navPeak = initCap;
+    let mdd = 0;
+    let mddPeakIdx = sIdx;
+    let mddTroughIdx = sIdx;
+    let curPeakIdx = sIdx;
+
+    // 神龍擺尾攻擊狀態機
+    const atk = plan.attack || {};
+    const atkEnabled = Boolean(atk.enabled) && !isCashDca && origDefShare > 1e-6 && Number(atk.dropPct) > 0;
+    const dropThresh = Number(atk.dropPct || 30) / 100;
+    const cutFrac = Math.min(1.0, Math.max(0.05, Number(atk.cutDefensePct || 100) / 100));
+    const exitMode = atk.exitMode || 'prev_peak';
+    const isDual = atk.signalMode === 'dual' && activeKeys.includes('TW0050_USD') && rawW.TW0050_USD > 0 && activeKeys.includes('SPY') && rawW.SPY > 0;
+
+    // 單引擎狀態
+    let singleActive = false;
+    let singleRunPeak = spyArr[sIdx];
+    let singleCyclePeak = spyArr[sIdx];
+    let singleCycleLow = spyArr[sIdx];
+
+    // 雙引擎狀態 (SPY & 0050 各自監控)
+    const dualEngines = [
+      { label: '美股 SPY', key: 'SPY', arr: spyArr, pos: activeKeys.indexOf('SPY'), active: false, peak: spyArr[sIdx], cyclePeak: 0, low: 0 },
+      { label: '台股 0050', key: 'TW0050_USD', arr: twArr, pos: activeKeys.indexOf('TW0050_USD'), active: false, peak: twArr[sIdx], cyclePeak: 0, low: 0 }
+    ];
+
+    for (let step = 1; step < len; step++) {
+      const i = sIdx + step;
+      const prev = i - 1;
+      const dStr = dates[i];
+      const prevStr = dates[prev];
+      const isNewYear = dStr.slice(0, 4) !== prevStr.slice(0, 4);
+      const isNewMonth = dStr.slice(0, 7) !== prevStr.slice(0, 7);
+      const curMonth = Number(dStr.slice(5, 7));
+      const prevMonth = Number(prevStr.slice(5, 7));
+      const isQuarterEnd = isNewMonth && (prevMonth === 3 || prevMonth === 6 || prevMonth === 9 || prevMonth === 12);
+
+      // 1. 每日漲跌更新持倉市值
+      let totalVal = 0;
+      for (let j = 0; j < activeKeys.length; j++) {
+        holdings[j] *= seriesArr[j][i] / seriesArr[j][prev];
+        totalVal += holdings[j];
+      }
+
+      // 年度初追加投入 (若有設定 annualAddition > 0)
+      if (isNewYear && annualAdd > 0) {
+        totalInvested += annualAdd;
+        if (isCashDca && tbillPos >= 0) {
+          holdings[tbillPos] += annualAdd;
+        } else {
+          for (let j = 0; j < activeKeys.length; j++) {
+            holdings[j] += annualAdd * wBase[j];
+          }
+        }
+        totalVal += annualAdd;
+      }
+
+      nav[step] = totalVal;
+
+      // 更新淨值回撤 (若無追加款為標準淨值回撤；若有追加款則以時間加權單位淨值計算回撤避免入金掩蓋跌幅)
+      // 計算當日防禦資產占比
+      let curDefVal = 0;
+      if (isCashDca && tbillPos >= 0) {
+        curDefVal = holdings[tbillPos];
+      } else {
+        for (const di of defOrderIdx) curDefVal += holdings[di];
+      }
+      defRatioArr[step] = totalVal > 0 ? curDefVal / totalVal : 0;
+
+      // 2A. 高現金保留 + 定期定額邏輯
+      if (isCashDca && tbillPos >= 0) {
+        if (spyArr[i] > dcaSpyPeak) dcaSpyPeak = spyArr[i];
+        if (twArr[i] > dcaTwPeak) dcaTwPeak = twArr[i];
+        const worstDd = Math.min(spyArr[i] / dcaSpyPeak - 1, twArr[i] / dcaTwPeak - 1);
+
+        if (dcaBoostActive && plan.dcaDipBoost && worstDd >= -0.02) {
+          const targetCash = totalVal * cashFloorRatio;
+          if (holdings[tbillPos] < targetCash) {
+            const need = targetCash - holdings[tbillPos];
+            const eqTot = totalVal - holdings[tbillPos];
+            if (eqTot > need && need > 100) {
+              const scale = (eqTot - need) / eqTot;
+              for (let j = 0; j < activeKeys.length; j++) {
+                if (j !== tbillPos) holdings[j] *= scale;
+              }
+              holdings[tbillPos] += need;
+              trades.push({
+                date: dStr,
+                type: 'harvest',
+                title: '股市重返前高 · 補回高現金安全墊',
+                detail: `將抄底獲利撥回 $${Math.round(need).toLocaleString()} 至短債現金池，恢復 ${Math.round(cashFloorRatio * 100)}% 現金底倉`,
+                amountUsd: Math.round(need),
+                portfolioUsd: Math.round(totalVal)
+              });
+            }
+          }
+          dcaBoostActive = false;
+        }
+
+        if (isNewMonth || step === 1) {
+          const minKeep = initCap * cashFloorRatio * (plan.dcaDipBoost && worstDd <= -0.20 ? 0.35 : 1.0);
+          const avail = Math.max(0, holdings[tbillPos] - minKeep);
+          let buyAmt = baseMonthlyBuy;
+          if (plan.dcaDipBoost && worstDd <= -0.20) {
+            buyAmt = baseMonthlyBuy * 3.5;
+            if (!dcaBoostActive) {
+              trades.push({
+                date: dStr,
+                type: 'attack',
+                title: `股災加速扣款 (${(worstDd * 100).toFixed(1)}%)`,
+                detail: `股市跌破 -20%，定期定額自動放大 3.5 倍並動用部分現金安全墊加速建倉`,
+                amountUsd: Math.round(Math.min(avail, buyAmt)),
+                portfolioUsd: Math.round(totalVal)
+              });
+            }
+            dcaBoostActive = true;
+          }
+          const actualBuy = Math.min(avail, buyAmt);
+          if (actualBuy > 50) {
+            holdings[tbillPos] -= actualBuy;
+            for (let j = 0; j < activeKeys.length; j++) {
+              if (j !== tbillPos) holdings[j] += actualBuy * dcaEqWeights[j];
+            }
+          }
+        }
+      }
+
+      // 2B. 神龍擺尾動態攻擊狀態機
+      let anyAttackActive = false;
+      if (atkEnabled) {
+        if (!isDual) {
+          const sVal = spyArr[i];
+          if (!singleActive) {
+            if (sVal > singleRunPeak) singleRunPeak = sVal;
+            const dd = sVal / singleRunPeak - 1;
+            if (dd <= -dropThresh + 1e-9) {
+              singleActive = true;
+              singleCyclePeak = singleRunPeak;
+              singleCycleLow = sVal;
+
+              let currDef = 0;
+              for (const di of defOrderIdx) currDef += holdings[di];
+              const desiredRemDef = totalVal * origDefShare * (1 - cutFrac);
+              const transferUsd = Math.max(0, currDef - desiredRemDef);
+
+              if (transferUsd > 10) {
+                let rem = transferUsd;
+                for (const di of defOrderIdx) {
+                  const sell = Math.min(holdings[di], rem);
+                  holdings[di] -= sell;
+                  rem -= sell;
+                }
+                const buyW = getAttackBuyWeights(atk.buyTarget);
+                for (let j = 0; j < activeKeys.length; j++) {
+                  holdings[j] += transferUsd * buyW[j];
+                }
+                const targetLabel = atk.buyTarget === 'pro_rata' ? '原股票組合' : atk.buyTarget;
+                trades.push({
+                  date: dStr,
+                  type: 'attack',
+                  title: `發動神龍攻擊（SPY 跌 ${(dd * 100).toFixed(1)}%）`,
+                  detail: `割出 ${Math.round(cutFrac * 100)}% 防禦部位（$${Math.round(transferUsd).toLocaleString()}），轉買 ${targetLabel}`,
+                  amountUsd: Math.round(transferUsd),
+                  portfolioUsd: Math.round(totalVal)
+                });
+              }
+            }
+          } else {
+            if (sVal < singleCycleLow) singleCycleLow = sVal;
+            const rebound = sVal / singleCycleLow - 1;
+            let hitExit = false;
+            let reason = '';
+            if (exitMode === 'prev_peak' && sVal >= singleCyclePeak * (1 - 1e-9)) {
+              hitExit = true;
+              reason = `大盤重返前高（自谷底反彈 +${(rebound * 100).toFixed(1)}%），獲利收割歸還防禦池`;
+            } else if (exitMode === 'peak_plus_10' && sVal >= singleCyclePeak * (1.10 - 1e-9)) {
+              hitExit = true;
+              reason = `大盤突破前高 +10%（自谷底反彈 +${(rebound * 100).toFixed(1)}%），獲利收割歸還防禦池`;
+            } else if (exitMode === 'rebound_50' && rebound >= 0.50 - 1e-9) {
+              hitExit = true;
+              reason = `大盤自谷底強彈 +${(rebound * 100).toFixed(1)}%（達 +50% 目標），獲利收割歸還防禦池`;
+            }
+            if (hitExit) {
+              for (let j = 0; j < activeKeys.length; j++) holdings[j] = totalVal * wBase[j];
+              singleActive = false;
+              singleRunPeak = sVal;
+              trades.push({
+                date: dStr,
+                type: 'harvest',
+                title: '收割勝利果實 · 恢復原股債比',
+                detail: reason,
+                amountUsd: Math.round(totalVal * origDefShare),
+                portfolioUsd: Math.round(totalVal)
+              });
+            }
+          }
+          anyAttackActive = singleActive;
+        } else {
+          // 台美雙引擎各自監控觸發
+          for (const eng of dualEngines) {
+            if (eng.pos < 0) continue;
+            const sVal = eng.arr[i];
+            if (!eng.active) {
+              if (sVal > eng.peak) eng.peak = sVal;
+              const dd = sVal / eng.peak - 1;
+              if (dd <= -dropThresh + 1e-9) {
+                const otherAct = dualEngines.some(o => o !== eng && o.active);
+                // 單一市場觸發動用一半防禦預算 * cutFrac；若兩市場同時觸發則動用全部 * cutFrac
+                const usedFrac = otherAct ? cutFrac : (0.5 * cutFrac);
+                const desiredRemDef = totalVal * origDefShare * (1 - usedFrac);
+                let currDef = 0;
+                for (const di of defOrderIdx) currDef += holdings[di];
+                const transferUsd = Math.max(0, currDef - desiredRemDef);
+                if (transferUsd > 10) {
+                  let rem = transferUsd;
+                  for (const di of defOrderIdx) {
+                    const sell = Math.min(holdings[di], rem);
+                    holdings[di] -= sell;
+                    rem -= sell;
+                  }
+                  const targetIdx = (atk.buyTarget && atk.buyTarget !== 'pro_rata' && activeKeys.indexOf(atk.buyTarget) >= 0)
+                    ? activeKeys.indexOf(atk.buyTarget)
+                    : eng.pos;
+                  holdings[targetIdx] += transferUsd;
+                  eng.active = true;
+                  eng.cyclePeak = eng.peak;
+                  eng.low = sVal;
+                  trades.push({
+                    date: dStr,
+                    type: 'attack',
+                    title: `[${eng.label}] 跌 ${(dd * 100).toFixed(1)}% · 獨立發動攻擊`,
+                    detail: `割出防禦資金 $${Math.round(transferUsd).toLocaleString()} 精準抄底 ${atk.buyTarget === 'pro_rata' || !atk.buyTarget ? eng.label : atk.buyTarget}`,
+                    amountUsd: Math.round(transferUsd),
+                    portfolioUsd: Math.round(totalVal)
+                  });
+                }
+              }
+            } else {
+              if (sVal < eng.low) eng.low = sVal;
+              const rebound = sVal / eng.low - 1;
+              let hitExit = false;
+              if (exitMode === 'prev_peak' && sVal >= eng.cyclePeak * (1 - 1e-9)) hitExit = true;
+              else if (exitMode === 'peak_plus_10' && sVal >= eng.cyclePeak * (1.10 - 1e-9)) hitExit = true;
+              else if (exitMode === 'rebound_50' && rebound >= 0.50 - 1e-9) hitExit = true;
+
+              if (hitExit) {
+                eng.active = false;
+                eng.peak = sVal;
+                const targetIdx = (atk.buyTarget && atk.buyTarget !== 'pro_rata' && activeKeys.indexOf(atk.buyTarget) >= 0)
+                  ? activeKeys.indexOf(atk.buyTarget)
+                  : eng.pos;
+                const excess = Math.max(0, holdings[targetIdx] - totalVal * wBase[targetIdx]);
+                if (excess > 10) {
+                  holdings[targetIdx] -= excess;
+                  for (const di of defOrderIdx) {
+                    holdings[di] += excess * (wBase[di] / origDefShare);
+                  }
+                }
+                if (!dualEngines.some(o => o.active)) {
+                  for (let j = 0; j < activeKeys.length; j++) holdings[j] = totalVal * wBase[j];
+                }
+                trades.push({
+                  date: dStr,
+                  type: 'harvest',
+                  title: `[${eng.label}] 達標收割（反彈 +${(rebound * 100).toFixed(1)}%）`,
+                  detail: `${eng.label} 重返目標水位，將超額獲利割回防禦池鎖定勝果`,
+                  amountUsd: Math.round(excess),
+                  portfolioUsd: Math.round(totalVal)
+                });
+              }
+            }
+          }
+          anyAttackActive = dualEngines.some(e => e.active);
+        }
+      }
+
+      // 3. 例行再平衡 (僅在未發動神龍鎖定且非 DCA 模式時於年底/季底執行)
+      if (!isCashDca && !anyAttackActive && step < len - 1) {
+        const nextDate = dates[i + 1];
+        const isYearEnd = dStr.slice(0, 4) !== nextDate.slice(0, 4);
+        const nextM = Number(nextDate.slice(5, 7));
+        const isQEnd = (curMonth !== nextM) && (curMonth === 3 || curMonth === 6 || curMonth === 9 || curMonth === 12);
+        if ((plan.rebalance === 'YE' && isYearEnd) || (plan.rebalance === 'QE' && isQEnd)) {
+          for (let j = 0; j < activeKeys.length; j++) {
+            holdings[j] = totalVal * wBase[j];
+          }
+        }
+      }
+    }
+
+    // 計算時間加權單位淨值 (Time-Weighted Unit NAV) 以精確計算 CAGR、波動度、MDD 與 Sharpe
+    const unitNav = new Float64Array(len);
+    unitNav[0] = 1.0;
+    for (let step = 1; step < len; step++) {
+      const i = sIdx + step;
+      const isNewYear = dates[i].slice(0, 4) !== dates[i - 1].slice(0, 4);
+      const addFlow = (isNewYear && annualAdd > 0) ? annualAdd : 0;
+      const prevVal = nav[step - 1];
+      const todayOrganic = nav[step] - addFlow;
+      unitNav[step] = unitNav[step - 1] * (prevVal > 0 ? todayOrganic / prevVal : 1.0);
+
+      if (unitNav[step] > navPeak) {
+        navPeak = unitNav[step];
+        curPeakIdx = i;
+      }
+      if (step === 1) {
+        navPeak = Math.max(1.0, unitNav[1]);
+        curPeakIdx = unitNav[1] >= 1.0 ? i : sIdx;
+      }
+      const curDd = unitNav[step] / navPeak - 1.0;
+      ddArr[step] = curDd;
+      if (curDd < mdd) {
+        mdd = curDd;
+        mddPeakIdx = curPeakIdx;
+        mddTroughIdx = i;
+      }
+    }
+    // 修正 navPeak 初始化 (unitNav[0] = 1.0)
+    navPeak = 1.0;
+    curPeakIdx = sIdx;
+    mdd = 0;
+    mddPeakIdx = sIdx;
+    mddTroughIdx = sIdx;
+    for (let step = 1; step < len; step++) {
+      const i = sIdx + step;
+      if (unitNav[step] >= navPeak) {
+        navPeak = unitNav[step];
+        curPeakIdx = i;
+      }
+      const curDd = unitNav[step] / navPeak - 1.0;
+      ddArr[step] = curDd;
+      if (curDd < mdd) {
+        mdd = curDd;
+        mddPeakIdx = curPeakIdx;
+        mddTroughIdx = i;
+      }
+    }
+
+    // 尋找回本日期
+    const peakUnitVal = unitNav[mddPeakIdx - sIdx];
+    let recIdx = -1;
+    for (let step = mddTroughIdx - sIdx + 1; step < len; step++) {
+      if (unitNav[step] >= peakUnitVal * (1 - 1e-9)) {
+        recIdx = sIdx + step;
+        break;
+      }
+    }
+    const daysTotal = (Date.parse(dates[eIdx]) - Date.parse(dates[sIdx])) / 86400000;
+    const years = Math.max(0.1, daysTotal / 365.2425);
+    const totalUnitReturn = unitNav[len - 1] - 1.0;
+    const cagr = Math.pow(unitNav[len - 1], 1 / years) - 1.0;
+
+    // 週頻波動度與 Sharpe (每 5 個交易日取樣消除台美跨時區同日非同步偏差)
+    const wkRets = [];
+    const wkExcess = [];
+    for (let step = 5; step < len; step += 5) {
+      const r = unitNav[step] / unitNav[step - 5] - 1.0;
+      const rf = tbillArr[sIdx + step] / tbillArr[sIdx + step - 5] - 1.0;
+      wkRets.push(r);
+      wkExcess.push(r - rf);
+    }
+    const meanR = wkRets.reduce((a, b) => a + b, 0) / Math.max(1, wkRets.length);
+    const varR = wkRets.reduce((a, b) => a + (b - meanR) ** 2, 0) / Math.max(1, wkRets.length - 1);
+    const vol = Math.sqrt(varR * (252 / 5));
+    const meanEx = wkExcess.reduce((a, b) => a + b, 0) / Math.max(1, wkExcess.length);
+    const sharpe = vol > 1e-9 ? (meanEx * (252 / 5)) / vol : 0;
+    const calmar = Math.abs(mdd) > 1e-9 ? cagr / Math.abs(mdd) : 0;
+
+    // 綜合戰鬥評分 (0 ~ 100 分：綜合年化報酬、回撤控制、夏普與卡瑪效率)
+    const rawScore = Math.min(99, Math.max(25, Math.round(
+      35 + (cagr * 100) * 1.65 - Math.max(0, (Math.abs(mdd) * 100 - 15)) * 0.95 + sharpe * 14 + Math.min(12, calmar * 10)
+    )));
+
+    // 逐年拿到多少錢 (Year-by-Year Ending Balance & Annual Return)
+    const yearly = [];
+    let yrStartStep = 0;
+    for (let step = 1; step < len; step++) {
+      const i = sIdx + step;
+      const isLast = step === len - 1;
+      const nextIsNewYr = !isLast && dates[i + 1].slice(0, 4) !== dates[i].slice(0, 4);
+      if (nextIsNewYr || isLast) {
+        const yr = dates[i].slice(0, 4);
+        const endBalance = nav[step];
+        const unitRet = (unitNav[step] / unitNav[yrStartStep] - 1.0) * 100;
+        const yrTrades = trades.filter(t => t.date.startsWith(yr));
+        yearly.push({
+          year: isLast && dates[i].slice(5, 7) !== '12' ? `${yr} (至${dates[i].slice(5, 7)}月)` : yr,
+          rawYear: yr,
+          balanceUsd: Math.round(endBalance),
+          returnPct: Number(unitRet.toFixed(2)),
+          tradeCount: yrTrades.length
+        });
+        yrStartStep = step;
+      }
+    }
+
+    // 月底抽樣點供流暢繪圖 (含起點、每月月底、谷底與終點)
+    const sampleIndices = [0];
+    for (let step = 1; step < len - 1; step++) {
+      const i = sIdx + step;
+      if (dates[i].slice(0, 7) !== dates[i + 1].slice(0, 7)) {
+        sampleIndices.push(step);
+      }
+    }
+    if (sampleIndices[sampleIndices.length - 1] !== len - 1) sampleIndices.push(len - 1);
+
+    return {
+      planId: plan.id,
+      name: plan.name,
+      category: plan.category || '自訂策略',
+      color: plan.color || '#0ea5e9',
+      dashed: Boolean(plan.dashed),
+      initialCapital: initCap,
+      annualAddition: annualAdd,
+      totalInvested: Math.round(totalInvested),
+      finalUsd: Math.round(nav[len - 1]),
+      netProfitUsd: Math.round(nav[len - 1] - totalInvested),
+      totalReturnPct: Number((totalUnitReturn * 100).toFixed(2)),
+      cagrPct: Number((cagr * 100).toFixed(2)),
+      mddPct: Number((mdd * 100).toFixed(2)),
+      volPct: Number((vol * 100).toFixed(2)),
+      sharpe: Number(sharpe.toFixed(3)),
+      calmar: Number(calmar.toFixed(3)),
+      score: rawScore,
+      mddPeakDate: dates[mddPeakIdx],
+      mddTroughDate: dates[mddTroughIdx],
+      mddRecoveryDate: recIdx >= 0 ? dates[recIdx] : '尚未回到前高',
+      recoveryDays: recIdx >= 0 ? Math.round((Date.parse(dates[recIdx]) - Date.parse(dates[mddPeakIdx])) / 86400000) : null,
+      trades,
+      yearly,
+      chartDates: sampleIndices.map(st => dates[sIdx + st]),
+      chartNav: sampleIndices.map(st => Math.round(nav[st])),
+      chartDd: sampleIndices.map(st => Number((ddArr[st] * 100).toFixed(2))),
+      chartDefRatio: sampleIndices.map(st => Number((defRatioArr[st] * 100).toFixed(1)))
+    };
+  }
+
+  /**
+   * 預設經典與進階策略庫（涵蓋使用者要求的全部基礎策略、支線、動能/低波學派與神龍攻擊組）
+   */
+  function getDefaultPlans() {
+    return [
+      {
+        id: 'p_spy100',
+        name: '策略1：100% 全押 SPY (美股大盤基準)',
+        category: '核心基準',
+        color: '#2563eb',
+        dashed: false,
+        rebalance: 'NONE',
+        mode: 'lump',
+        weights: { SPY: 100 },
+        attack: { enabled: false, signalMode: 'spy', dropPct: 38, cutDefensePct: 100, buyTarget: 'pro_rata', exitMode: 'prev_peak' }
+      },
+      {
+        id: 'p_0050_100',
+        name: '策略2：100% 全押 0050 (台股龍頭基準)',
+        category: '核心基準',
+        color: '#dc2626',
+        dashed: true,
+        rebalance: 'NONE',
+        mode: 'lump',
+        weights: { TW0050_USD: 100 },
+        attack: { enabled: false, signalMode: 'spy', dropPct: 38, cutDefensePct: 100, buyTarget: 'pro_rata', exitMode: 'prev_peak' }
+      },
+      {
+        id: 'p_82_tbill',
+        name: '策略3A：82法則 (80% SPY + 20% 短債 T-Bill)',
+        category: '股債平衡',
+        color: '#0284c7',
+        dashed: false,
+        rebalance: 'YE',
+        mode: 'lump',
+        weights: { SPY: 80, TBILL: 20 },
+        attack: { enabled: false, signalMode: 'spy', dropPct: 38, cutDefensePct: 100, buyTarget: 'pro_rata', exitMode: 'prev_peak' }
+      },
+      {
+        id: 'p_73_ief',
+        name: '策略3B：73法則傳統版 (70% SPY + 30% 中長債 IEF)',
+        category: '股債平衡',
+        color: '#94a3b8',
+        dashed: true,
+        rebalance: 'YE',
+        mode: 'lump',
+        weights: { SPY: 70, IEF: 30 },
+        attack: { enabled: false, signalMode: 'spy', dropPct: 38, cutDefensePct: 100, buyTarget: 'pro_rata', exitMode: 'prev_peak' }
+      },
+      {
+        id: 'p_73_tbill',
+        name: '策略3C：73法則抗升息版 (70% SPY + 30% 短債)',
+        category: '股債平衡',
+        color: '#475569',
+        dashed: false,
+        rebalance: 'YE',
+        mode: 'lump',
+        weights: { SPY: 70, TBILL: 30 },
+        attack: { enabled: false, signalMode: 'spy', dropPct: 38, cutDefensePct: 100, buyTarget: 'pro_rata', exitMode: 'prev_peak' }
+      },
+      {
+        id: 'p_55_tbill',
+        name: '策略3D：55法則極低波 (50% SPY + 50% 短債)',
+        category: '股債平衡',
+        color: '#64748b',
+        dashed: true,
+        rebalance: 'YE',
+        mode: 'lump',
+        weights: { SPY: 50, TBILL: 50 },
+        attack: { enabled: false, signalMode: 'spy', dropPct: 38, cutDefensePct: 100, buyTarget: 'pro_rata', exitMode: 'prev_peak' }
+      },
+      {
+        id: 'p_s4_drg38',
+        name: '策略4 + 書上神龍 (-38%單看SPY：驗證2020-26踏空)',
+        category: '策略4與神龍挑戰',
+        color: '#6b7280',
+        dashed: true,
+        rebalance: 'YE',
+        mode: 'lump',
+        weights: { SPY: 30, TW0050_USD: 30, TBILL: 20, IEF: 20 },
+        attack: { enabled: true, signalMode: 'spy', dropPct: 38, cutDefensePct: 100, buyTarget: 'pro_rata', exitMode: 'prev_peak' }
+      },
+      {
+        id: 'p_s4_dual30',
+        name: '策略4 + 改良雙引擎神龍 (跌30%誰跌買誰/回前高割回)',
+        category: '策略4與神龍挑戰',
+        color: '#059669',
+        dashed: false,
+        rebalance: 'YE',
+        mode: 'lump',
+        weights: { SPY: 30, TW0050_USD: 30, TBILL: 20, IEF: 20 },
+        attack: { enabled: true, signalMode: 'dual', dropPct: 30, cutDefensePct: 100, buyTarget: 'pro_rata', exitMode: 'prev_peak' }
+      },
+      {
+        id: 'p_gold_king',
+        name: '★全能王牌：股60(台美)+短債20+黃金20 + 雙神龍(-28%)',
+        category: '黃金與超額王牌',
+        color: '#d97706',
+        dashed: false,
+        rebalance: 'YE',
+        mode: 'lump',
+        weights: { SPY: 30, TW0050_USD: 30, TBILL: 20, GLD: 20 },
+        attack: { enabled: true, signalMode: 'dual', dropPct: 28, cutDefensePct: 100, buyTarget: 'pro_rata', exitMode: 'prev_peak' }
+      },
+      {
+        id: 'p_mom_qqq_attack',
+        name: '★動能學派王牌：40%SPMO+30%0050+15%短債+15%金 (跌28%攻QQQ)',
+        category: '學派延伸(動能/科技)',
+        color: '#7c3aed',
+        dashed: false,
+        rebalance: 'YE',
+        mode: 'lump',
+        weights: { SPMO: 40, TW0050_USD: 30, TBILL: 15, GLD: 15 },
+        attack: { enabled: true, signalMode: 'spy', dropPct: 28, cutDefensePct: 100, buyTarget: 'QQQ', exitMode: 'prev_peak' }
+      },
+      {
+        id: 'p_lowvol_compare',
+        name: '學派對照：低波雙債 (40%SPY + 40%SPLV + 10%短債 + 10%IEF)',
+        category: '學派延伸(低波對照)',
+        color: '#0d9488',
+        dashed: true,
+        rebalance: 'YE',
+        mode: 'lump',
+        weights: { SPY: 40, SPLV: 40, TBILL: 10, IEF: 10 },
+        attack: { enabled: false, signalMode: 'spy', dropPct: 30, cutDefensePct: 100, buyTarget: 'pro_rata', exitMode: 'prev_peak' }
+      },
+      {
+        id: 'p_cash_dca_smart',
+        name: '支線：保留30%高現金(短債生息) + 定期定額 + 股災3.5倍扣款',
+        category: '高現金定期定額',
+        color: '#0891b2',
+        dashed: false,
+        rebalance: 'NONE',
+        mode: 'cash_dca',
+        dcaMonths: 36,
+        dcaDipBoost: true,
+        weights: { SPY: 35, TW0050_USD: 35, TBILL: 30 },
+        attack: { enabled: false, signalMode: 'spy', dropPct: 30, cutDefensePct: 100, buyTarget: 'pro_rata', exitMode: 'prev_peak' }
+      }
+    ];
+  }
+
+  /**
+   * 自動產生可寫入報告的白話文策略條文（解決發動攻擊不知如何表述之痛點）
+   */
+  function describeStrategyRule(plan) {
+    const parts = [];
+    for (const k of ASSET_KEYS) {
+      const w = Number(plan.weights?.[k] || 0);
+      if (w > 0) parts.push(`${k === 'TW0050_USD' ? '0050' : (k === 'TBILL' ? '短債T-Bill' : k)} ${w}%`);
+    }
+    const allocText = parts.join(' ＋ ');
+    if (plan.mode === 'cash_dca') {
+      const cashW = Number(plan.weights?.TBILL || 30);
+      return `【高現金保留＋定期定額】期初資金全數停泊於 1–3 月 T-Bill 短債帳戶領息，永久保留 ${cashW}% 作為高現金安全墊；其餘 ${100 - cashW}% 分 ${plan.dcaMonths || 36} 個月定期定額買入股票（${allocText}）。${plan.dcaDipBoost ? '一旦股市自前高回撤超過 -20%，當月自動啟動 3.5 倍加速扣款抄底，待重返前高後再將現金墊補回。' : ''}`;
+    }
+    const rebMap = { YE: '每年年底例行再平衡', QE: '每季季底例行再平衡', NONE: '買進持有不再平衡' };
+    const baseText = `【常態配置】${allocText}（${rebMap[plan.rebalance] || '每年底再平衡'}）。`;
+    if (!plan.attack?.enabled) {
+      return `${baseText}【動態攻擊】未啟用神龍擺尾，純靠資產配置與例行再平衡低買高賣。`;
+    }
+    const atk = plan.attack;
+    const sigText = atk.signalMode === 'dual'
+      ? '分別獨立監控美股 SPY 與台股 0050 自前高之累積跌幅（誰跌破門檻就抄底誰）'
+      : '監控美股大盤 SPY 自歷史前高之累積跌幅';
+    const targetMap = {
+      pro_rata: '原股票組合比例',
+      SPY: 'SPY（美股大盤）',
+      TW0050_USD: '0050（台股龍頭）',
+      QQQ: 'QQQ（那斯達克科技攻擊箭頭）',
+      SPMO: 'SPMO（標普動能學派箭頭）'
+    };
+    const exitMap = {
+      prev_peak: '待大盤重返前波高點時',
+      peak_plus_10: '待大盤突破前波高點再多漲 +10% 時',
+      rebound_50: '待大盤自波段谷底反彈滿 +50% 時'
+    };
+    return `${baseText}【神龍擺尾攻擊契約】${sigText}；當累積下跌達 -${atk.dropPct}% 時，立即割出防禦池的 ${atk.cutDefensePct}%（優先賣出最抗跌之短債 T-Bill）轉入「${targetMap[atk.buyTarget] || atk.buyTarget}」發動攻擊，期間暫停例行再平衡鎖定籌碼；${exitMap[atk.exitMode] || '回到前高時'}，將超額獲利全數收割歸還防禦池、恢復常態配比。`;
+  }
+
+  global.Course102Engine = {
+    ASSET_KEYS,
+    DEFENSE_ORDER,
+    EQUITY_SET,
+    runBacktest,
+    getDefaultPlans,
+    describeStrategyRule
+  };
+})(typeof window !== 'undefined' ? window : globalThis);

@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 480" width="920" height="480" style="background:#ffffff;font-family:'Microsoft JhengHei','PingFang TC',sans-serif;">
+<rect x="0" y="0" width="920" height="480" fill="#f8fafc" rx="12"/>
+<text x="80" y="32" font-size="18" font-weight="bold" fill="#0f172a">風險報酬效率比較圖：年均複合成長率 (CAGR) vs 最大回撤 (MDD)</text>
+<text x="80" y="52" font-size="12" fill="#475569">越靠「左上方」代表獲利越高且股災跌幅越淺（左上綠色區塊為超越純 SPY 且回撤更低之雙贏象限）</text>
+<rect x="80" y="65" width="486.8" height="206.5" fill="#dcfce7" opacity="0.55"/>
+<text x="92" y="85" font-size="12" font-weight="bold" fill="#15803d">★ 雙贏超額報酬象限（報酬勝 SPY 且回撤更淺）</text>
+<line x1="104.7" y1="65" x2="104.7" y2="415" stroke="#e2e8f0"/>
+<text x="104.7" y="435" font-size="11" fill="#475569" text-anchor="middle">-15%</text>
+<line x1="228.1" y1="65" x2="228.1" y2="415" stroke="#e2e8f0"/>
+<text x="228.1" y="435" font-size="11" fill="#475569" text-anchor="middle">-20%</text>
+<line x1="351.6" y1="65" x2="351.6" y2="415" stroke="#e2e8f0"/>
+<text x="351.6" y="435" font-size="11" fill="#475569" text-anchor="middle">-25%</text>
+<line x1="475.0" y1="65" x2="475.0" y2="415" stroke="#e2e8f0"/>
+<text x="475.0" y="435" font-size="11" fill="#475569" text-anchor="middle">-30%</text>
+<line x1="598.4" y1="65" x2="598.4" y2="415" stroke="#e2e8f0"/>
+<text x="598.4" y="435" font-size="11" fill="#475569" text-anchor="middle">-35%</text>
+<line x1="721.9" y1="65" x2="721.9" y2="415" stroke="#e2e8f0"/>
+<text x="721.9" y="435" font-size="11" fill="#475569" text-anchor="middle">-40%</text>
+<line x1="845.3" y1="65" x2="845.3" y2="415" stroke="#e2e8f0"/>
+<text x="845.3" y="435" font-size="11" fill="#475569" text-anchor="middle">-45%</text>
+<text x="475.0" y="465" font-size="12" font-weight="bold" fill="#334155" text-anchor="middle">最大回撤 MDD（越靠左代表股災抗跌力越強）</text>
+<line x1="80" y1="415.0" x2="870" y2="415.0" stroke="#e2e8f0"/>
+<text x="70" y="419.0" font-size="11" fill="#475569" text-anchor="end">6%</text>
+<line x1="80" y1="345.0" x2="870" y2="345.0" stroke="#e2e8f0"/>
+<text x="70" y="349.0" font-size="11" fill="#475569" text-anchor="end">10%</text>
+<line x1="80" y1="275.0" x2="870" y2="275.0" stroke="#e2e8f0"/>
+<text x="70" y="279.0" font-size="11" fill="#475569" text-anchor="end">14%</text>
+<line x1="80" y1="205.0" x2="870" y2="205.0" stroke="#e2e8f0"/>
+<text x="70" y="209.0" font-size="11" fill="#475569" text-anchor="end">18%</text>
+<line x1="80" y1="135.0" x2="870" y2="135.0" stroke="#e2e8f0"/>
+<text x="70" y="139.0" font-size="11" fill="#475569" text-anchor="end">22%</text>
+<line x1="80" y1="65.0" x2="870" y2="65.0" stroke="#e2e8f0"/>
+<text x="70" y="69.0" font-size="11" fill="#475569" text-anchor="end">26%</text>
+<text x="22" y="240.0" font-size="12" font-weight="bold" fill="#334155" text-anchor="middle" transform="rotate(-90 22 240.0)">年化報酬率 CAGR (%)</text>
+<line x1="566.8" y1="65" x2="566.8" y2="415" stroke="#2563eb" stroke-dasharray="4,4" opacity="0.5"/>
+<line x1="80" y1="271.5" x2="870" y2="271.5" stroke="#2563eb" stroke-dasharray="4,4" opacity="0.5"/>
+<circle cx="566.8" cy="271.5" r="7" fill="#2563eb" stroke="#ffffff" stroke-width="1.8"/>
+<text x="574.8" y="275.5" font-size="11" font-weight="bold" fill="#0f172a">100% SPY</text>
+<circle cx="799.4" cy="96.5" r="7" fill="#dc2626" stroke="#ffffff" stroke-width="1.8"/>
+<text x="694.4" y="101.5" font-size="11" font-weight="bold" fill="#0f172a">100% 0050 (USD)</text>
+<circle cx="246.4" cy="394.9" r="5.5" fill="#94a3b8" stroke="#ffffff" stroke-width="1.8"/>
+<text x="254.4" y="398.9" font-size="11" font-weight="normal" fill="#0f172a">55法則(IEF)</text>
+<circle cx="157.5" cy="366.7" r="5.5" fill="#64748b" stroke="#ffffff" stroke-width="1.8"/>
+<text x="165.5" y="370.7" font-size="11" font-weight="normal" fill="#0f172a">55法則(短債)</text>
+<circle cx="280.5" cy="345.0" r="5.5" fill="#94a3b8" stroke="#ffffff" stroke-width="1.8"/>
+<text x="288.5" y="357.0" font-size="11" font-weight="normal" fill="#0f172a">73法則(IEF)</text>
+<circle cx="323.4" cy="327.5" r="5.5" fill="#475569" stroke="#ffffff" stroke-width="1.8"/>
+<text x="331.4" y="322.5" font-size="11" font-weight="normal" fill="#0f172a">73法則(短債)</text>
+<circle cx="405.4" cy="308.4" r="5.5" fill="#475569" stroke="#ffffff" stroke-width="1.8"/>
+<text x="413.4" y="312.4" font-size="11" font-weight="normal" fill="#0f172a">82法則(短債)</text>
+<circle cx="290.1" cy="300.7" r="6.5" fill="#334155" stroke="#ffffff" stroke-width="1.8"/>
+<text x="155.1" y="314.7" font-size="11" font-weight="normal" fill="#0f172a">策略4靜態(或-38%未觸發)</text>
+<circle cx="290.1" cy="254.4" r="7" fill="#10b981" stroke="#ffffff" stroke-width="1.8"/>
+<text x="172.1" y="246.4" font-size="11" font-weight="normal" fill="#0f172a">策略4+神龍(-30%)</text>
+<circle cx="371.8" cy="250.0" r="7" fill="#059669" stroke="#ffffff" stroke-width="1.8"/>
+<text x="381.8" y="254.0" font-size="11" font-weight="normal" fill="#0f172a">策略4+雙引擎神龍(-30%)</text>
+<circle cx="257.5" cy="248.9" r="7" fill="#eab308" stroke="#ffffff" stroke-width="1.8"/>
+<text x="155.5" y="240.9" font-size="11" font-weight="normal" fill="#0f172a">黃金支線1(靜態)</text>
+<circle cx="345.1" cy="197.1" r="9" fill="#d97706" stroke="#ffffff" stroke-width="1.8"/>
+<text x="357.1" y="201.1" font-size="11" font-weight="bold" fill="#0f172a">★全能王牌(股60/短債20/金20+雙神龍)</text>
+<circle cx="433.0" cy="186.6" r="8.5" fill="#7c3aed" stroke="#ffffff" stroke-width="1.8"/>
+<text x="445.0" y="182.6" font-size="11" font-weight="bold" fill="#0f172a">★進攻王牌(股80/短債10/金10+雙神龍)</text>
+<circle cx="257.5" cy="287.8" r="6" fill="#06b6d4" stroke="#ffffff" stroke-width="1.8"/>
+<text x="167.5" y="291.8" font-size="11" font-weight="normal" fill="#0f172a">現金30%+DCA</text>
+<circle cx="330.8" cy="266.4" r="6.5" fill="#0891b2" stroke="#ffffff" stroke-width="1.8"/>
+<text x="340.8" y="276.4" font-size="11" font-weight="normal" fill="#0f172a">現金30%+DCA+逢跌3.5倍</text>
+</svg>
