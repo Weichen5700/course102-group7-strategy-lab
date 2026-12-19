@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>102 課程第七組 &amp; 全組別 PK 投資戰情室｜簡報與動態攻勢回測</title>
-  <link rel="stylesheet" href="site/styles.css?v=20261220v3">
+  <link rel="stylesheet" href="site/styles.css?v=20261220v4">
 </head>
 <body>
   <header class="topbar">
@@ -15,16 +15,16 @@
       </div>
 
       <nav class="main-nav" aria-label="主檢視模式切換">
-        <button type="button" class="nav-btn" data-view="lab" aria-current="page">🧪 互動回測室</button>
-        <button type="button" class="nav-btn" data-view="ppt">🎬 上台簡報（含數據圖表）</button>
-        <button type="button" class="nav-btn" data-view="history">📊 跑分總覽 ＆ 歷史圖表（支線三）</button>
+        <button type="button" class="nav-btn" data-view="lab" aria-current="page">🧪 回測實驗室</button>
+        <button type="button" class="nav-btn" data-view="ppt">🎬 上台簡報（照著念）</button>
+        <button type="button" class="nav-btn" data-view="history">📊 跑分與歷史</button>
       </nav>
 
       <div class="export-actions">
-        <button type="button" class="btn btn-dark-outline" id="btnOpenGuide">📖 規則說明</button>
+        <button type="button" class="btn btn-dark-outline" id="btnOpenGuide">📖 說明</button>
         <button type="button" class="btn btn-dark-outline" id="btnExportCsv">📥 下載 CSV</button>
-        <button type="button" class="btn btn-dark-outline" id="btnPreviewJson">🔍 檢視策略 JSON</button>
-        <button type="button" class="btn btn-gold" id="btnExportMd">📄 下載完整報告 (.md)</button>
+        <button type="button" class="btn btn-dark-outline" id="btnPreviewJson">🔍 看 JSON</button>
+        <button type="button" class="btn btn-gold" id="btnExportMd">📄 下載報告</button>
       </div>
     </div>
   </header>
@@ -74,27 +74,27 @@
       <!-- 五大重點計分板 -->
       <section class="kpi-grid" aria-label="選中策略核心績效指標">
         <div class="kpi-card">
-          <div class="kpi-label">總投入本金（USD）</div>
+          <div class="kpi-label">① 放進去多少錢</div>
           <div class="kpi-value" id="kpiInvested">$1,000,000</div>
           <div class="kpi-sub" id="kpiInvestedSub"></div>
         </div>
         <div class="kpi-card kpi-profit">
-          <div class="kpi-label">期末實拿美金（USD）</div>
+          <div class="kpi-label">② 最後拿回多少錢</div>
           <div class="kpi-value" id="kpiFinal">$0</div>
           <div class="kpi-sub" id="kpiFinalSub"></div>
         </div>
         <div class="kpi-card kpi-cagr">
-          <div class="kpi-label">年化報酬率（CAGR）</div>
+          <div class="kpi-label">③ 平均每年賺幾 %</div>
           <div class="kpi-value" id="kpiCagr">0%</div>
           <div class="kpi-sub" id="kpiCagrSub"></div>
         </div>
         <div class="kpi-card kpi-mdd">
-          <div class="kpi-label">最大回撤（MDD）</div>
+          <div class="kpi-label">④ 中途最多跌幾 %</div>
           <div class="kpi-value" id="kpiMdd">0%</div>
           <div class="kpi-sub" id="kpiMddSub"></div>
         </div>
         <div class="kpi-card kpi-score">
-          <div class="kpi-label">🏆 綜合戰鬥評分</div>
+          <div class="kpi-label">🏆 綜合戰力分數</div>
           <div class="kpi-value" id="kpiScore">0 分</div>
           <div class="kpi-sub" id="kpiScoreSub"></div>
         </div>
@@ -305,14 +305,13 @@
                 <thead>
                   <tr>
                     <th>策略名稱</th>
-                    <th>戰鬥評分</th>
-                    <th>期末實拿</th>
-                    <th>較純 SPY</th>
-                    <th>年化 CAGR</th>
-                    <th>最大回撤</th>
-                    <th>夏普 / 卡瑪</th>
-                    <th>攻擊次數</th>
-                    <th>微調</th>
+                    <th>戰力分</th>
+                    <th>最後拿到</th>
+                    <th>贏 SPY</th>
+                    <th>每年賺</th>
+                    <th>最多跌</th>
+                    <th>攻勢</th>
+                    <th>調整</th>
                   </tr>
                 </thead>
                 <tbody id="strategyTableBody"></tbody>
@@ -362,6 +361,8 @@
             <!-- 右側：聚焦重點解說卡 -->
             <div class="ppt-points-stack" id="pptPointsGrid"></div>
           </div>
+
+          <div class="ppt-script-box" id="pptScriptBox" aria-live="polite"></div>
         </div>
 
         <div class="ppt-controls">
@@ -548,9 +549,9 @@
     </div>
   </dialog>
 
-  <script src="site/data.js?v=20261220v3"></script>
-  <script src="site/engine.js?v=20261220v3"></script>
-  <script src="site/charts.js?v=20261220v3"></script>
-  <script src="site/app.js?v=20261220v3"></script>
+  <script src="site/data.js?v=20261220v4"></script>
+  <script src="site/engine.js?v=20261220v4"></script>
+  <script src="site/charts.js?v=20261220v4"></script>
+  <script src="site/app.js?v=20261220v4"></script>
 </body>
 </html>

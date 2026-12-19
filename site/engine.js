@@ -627,7 +627,7 @@
         id: 'p_73_ief',
         tier: 'basic',
         shortName: '73 法則 (中債)',
-        name: '策略3B：73法則傳統版（70% SPY + 30% IEF）',
+        name: '策略3B：73法則（SPY 70% + IEF 30%）',
         category: '股債平衡',
         color: '#94a3b8',
         dashed: true,
@@ -640,7 +640,7 @@
         id: 'p_73_tbill',
         tier: 'basic',
         shortName: '73 法則 (短債)',
-        name: '策略3C：73法則抗升息（70% SPY + 30% 短債）',
+        name: '策略3C：73法則（SPY 70% + 短債 30%）',
         category: '股債平衡',
         color: '#475569',
         dashed: false,
@@ -653,7 +653,7 @@
         id: 'p_55_tbill',
         tier: 'basic',
         shortName: '55 法則 (短債)',
-        name: '策略3D：55法則穩健版（50% SPY + 50% 短債）',
+        name: '策略3D：55法則（SPY 50% + 短債 50%）',
         category: '股債平衡',
         color: '#64748b',
         dashed: true,
@@ -666,7 +666,7 @@
         id: 'p_s4_drg38',
         tier: 'basic',
         shortName: '策略4 (-38%未動)',
-        name: '策略4 ＋ 跌38%單看SPY（驗證踏空）',
+        name: '策略4（雙股雙債 · 跌38%未觸發）',
         category: '策略4與動態攻勢',
         color: '#6b7280',
         dashed: true,
@@ -679,7 +679,7 @@
         id: 'p_s4_dual30',
         tier: 'basic',
         shortName: '策略4 (雙引擎-30%)',
-        name: '策略4 ＋ 雙引擎攻勢（跌30%誰跌買誰）',
+        name: '策略4（雙股雙債 · 跌30%抄底）',
         category: '策略4與動態攻勢',
         color: '#059669',
         dashed: false,
@@ -692,7 +692,7 @@
         id: 'p_gold_king',
         tier: 'basic',
         shortName: '黃金王牌 (-28%)',
-        name: '★黃金王牌：股60(台美)+短債20+金20 + 雙引擎(-28%)',
+        name: '★ 黃金王牌（股60/短債20/金20 · -28%）',
         category: '黃金與超額王牌',
         color: '#d97706',
         dashed: false,
@@ -705,7 +705,7 @@
         id: 'p_cash_dca_smart',
         tier: 'basic',
         shortName: '高現金 30% + DCA',
-        name: '支線：30%短債現金 + 定期定額 + 股災加速',
+        name: '支線：30%短債現金 + 定期定額',
         category: '高現金定期定額',
         color: '#0891b2',
         dashed: false,
@@ -720,7 +720,7 @@
         id: 'p_mom_qqq_attack',
         tier: 'advanced',
         shortName: '動能王牌→攻QQQ',
-        name: '★進階動能王牌：SPMO40+0050 30+短債15+金15 (跌28%攻QQQ)',
+        name: '★ 動能王牌（SPMO40/0050 30 · 攻QQQ）',
         category: '進階學派（動能/科技）',
         color: '#7c3aed',
         dashed: false,
@@ -733,7 +733,7 @@
         id: 'p_lowvol_compare',
         tier: 'advanced',
         shortName: '低波對照 (SPLV)',
-        name: '進階低波對照：SPY40 + SPLV40 + 短債10 + IEF10',
+        name: '低波對照（SPY40/SPLV40/債20）',
         category: '進階學派（低波對照）',
         color: '#0d9488',
         dashed: true,
@@ -775,38 +775,26 @@
    * 自動產生可寫入報告的白話文策略條文（解決發動攻擊不知如何表述之痛點）
    */
   function describeStrategyRule(plan) {
+    const labelOf = { SPY: 'SPY', TW0050_USD: '0050', TBILL: '短債', IEF: '中債', GLD: '黃金', PDBC: '商品', QQQ: 'QQQ', SPMO: 'SPMO', SPLV: 'SPLV' };
     const parts = [];
     for (const k of ASSET_KEYS) {
       const w = Number(plan.weights?.[k] || 0);
-      if (w > 0) parts.push(`${k === 'TW0050_USD' ? '0050' : (k === 'TBILL' ? '短債T-Bill' : k)} ${w}%`);
+      if (w > 0) parts.push(`${labelOf[k] || k} ${w}%`);
     }
-    const allocText = parts.join(' ＋ ');
+    const allocText = parts.join('＋');
     if (plan.mode === 'cash_dca') {
       const cashW = Number(plan.weights?.TBILL || 30);
-      return `【高現金保留＋定期定額】期初資金全數停泊於 1–3 月 T-Bill 短債帳戶領息，永久保留 ${cashW}% 作為高現金安全墊；其餘 ${100 - cashW}% 分 ${plan.dcaMonths || 36} 個月定期定額買入股票（${allocText}）。${plan.dcaDipBoost ? '一旦股市自前高回撤超過 -20%，當月自動啟動 3.5 倍加速扣款抄底，待重返前高後再將現金墊補回。' : ''}`;
+      return `平常把錢放短債領息，留 ${cashW}% 當現金墊；其餘分 ${plan.dcaMonths || 36} 個月慢慢買進（${allocText}）。${plan.dcaDipBoost ? '遇到股市跌超過 20%，就加快 3.5 倍買進。' : ''}`;
     }
-    const rebMap = { YE: '每年年底例行再平衡', QE: '每季季底例行再平衡', NONE: '買進持有不再平衡' };
-    const baseText = `【常態配置】${allocText}（${rebMap[plan.rebalance] || '每年底再平衡'}）。`;
+    const rebShort = { YE: '每年底調回', QE: '每季底調回', NONE: '放著不動' }[plan.rebalance] || '每年底調回';
     if (!plan.attack?.enabled) {
-      return `${baseText}【動態攻擊】未啟用神龍擺尾，純靠資產配置與例行再平衡低買高賣。`;
+      return `平常這樣放：${allocText}（${rebShort}），不額外抄底。`;
     }
     const atk = plan.attack;
-    const sigText = atk.signalMode === 'dual'
-      ? '分別獨立監控美股 SPY 與台股 0050 自前高之累積跌幅（誰跌破門檻就抄底誰）'
-      : '監控美股大盤 SPY 自歷史前高之累積跌幅';
-    const targetMap = {
-      pro_rata: '原股票組合比例',
-      SPY: 'SPY（美股大盤）',
-      TW0050_USD: '0050（台股龍頭）',
-      QQQ: 'QQQ（那斯達克科技攻擊箭頭）',
-      SPMO: 'SPMO（標普動能學派箭頭）'
-    };
-    const exitMap = {
-      prev_peak: '待大盤重返前波高點時',
-      peak_plus_10: '待大盤突破前波高點再多漲 +10% 時',
-      rebound_50: '待大盤自波段谷底反彈滿 +50% 時'
-    };
-    return `${baseText}【神龍擺尾攻擊契約】${sigText}；當累積下跌達 -${atk.dropPct}% 時，立即割出防禦池的 ${atk.cutDefensePct}%（優先賣出最抗跌之短債 T-Bill）轉入「${targetMap[atk.buyTarget] || atk.buyTarget}」發動攻擊，期間暫停例行再平衡鎖定籌碼；${exitMap[atk.exitMode] || '回到前高時'}，將超額獲利全數收割歸還防禦池、恢復常態配比。`;
+    const who = atk.signalMode === 'dual' ? '台股或美股' : '美股 SPY';
+    const buyWhat = { pro_rata: '股票', SPY: 'SPY', TW0050_USD: '0050', QQQ: 'QQQ', SPMO: 'SPMO' }[atk.buyTarget] || '股票';
+    const whenBack = { prev_peak: '等回到高點', peak_plus_10: '等創高再漲 10%', rebound_50: '等從低點反彈 50%' }[atk.exitMode] || '等回到高點';
+    return `平常：${allocText}（${rebShort}）。大跌時：只要${who}跌達 ${atk.dropPct}%，就把防禦資金的 ${atk.cutDefensePct}% 轉去買${buyWhat}；${whenBack}再換回來。`;
   }
 
   global.Course102Engine = {

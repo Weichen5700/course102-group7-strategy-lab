@@ -257,18 +257,48 @@
   // =====================================================
   // 主戰情室渲染
   // =====================================================
+  // 新手一秒看懂、上台好念的 A / B / C 濃縮結論
+  const SPOKEN_QA = {
+    g7_main: {
+      A: '可以！但要買「短債」，不要只買中長債。2022 年股債一起跌，只有短債還小賺。',
+      B: '可以！美股＋台股搭債券，每年底調回比例，7 年裡有 6 年賺錢，睡得也比較安穩。',
+      C: '把中債換成黃金，再加「大跌就抄底」，原本 226 萬直接衝到 319 萬以上！'
+    },
+    g12_2015_2023: {
+      A: '可以緩衝，但這段終點在 2023 年低檔，中債幾乎沒幫到忙，短債搭黃金較穩。',
+      B: '可以。經歷三次大跌，分散配置還是能穩穩保留大多數獲利。',
+      C: '在 2020 年大跌時把債券換去買股票、漲回來再換回，能多賺一大段。'
+    },
+    g34_2018_2023: {
+      A: '五年遇三次大跌，短債在 2018 和 2022 都正報酬，比中債更能保護本金。',
+      B: '可以。股債搭配讓中途最多跌控制在兩成左右，比較不容易嚇到賣掉。',
+      C: '震盪市最怕抱著不動，2020 大跌抄底搭黃金，獲利會明顯拉開。'
+    },
+    g89_2015_2026: {
+      A: '拉長到 11 年多，短債加黃金的保護力依然比傳統中債穩定。',
+      B: '非常可以！時間夠長，複利效果明顯，100 萬穩穩翻三到四倍。',
+      C: '搭配台美雙核心與兩次大跌抄底，報酬更高、回撤也更低。'
+    },
+    full_2000_2026: {
+      A: '2000 和 2008 世紀大崩盤，中債大漲救命；2022 升息年則是短債救命。',
+      B: '可以。遇到「失落十幾年」，有債券和黃金才不會崩潰出場。',
+      C: '這就是書上「跌 38% 抄底」最猛的舞台，配現代 -28% 版本長短通吃！'
+    }
+  };
+
   function renderLab() {
     const sc = getScenario();
     const sel = getSelectedResult();
     const spy = getSpyBenchmarkResult();
+    const spoken = SPOKEN_QA[sc.id];
 
     // Hero
-    $('heroBadge').textContent = sc.badge + (state.useTwd0050 ? ' · 0050 原幣口徑' : ' · 全程美金匯率計價');
+    $('heroBadge').textContent = sc.badge + (state.useTwd0050 ? ' · 原幣口徑' : ' · 美金計價');
     $('heroTitle').textContent = sc.title;
     $('heroTags').innerHTML = sc.macroTags.map(t => `<span class="macro-tag">${t}</span>`).join('');
-    $('qaA').textContent = sc.summaryA;
-    $('qaB').textContent = sc.summaryB;
-    $('qaC').textContent = sc.summaryC;
+    $('qaA').textContent = spoken ? spoken.A : sc.summaryA;
+    $('qaB').textContent = spoken ? spoken.B : sc.summaryB;
+    $('qaC').textContent = spoken ? spoken.C : sc.summaryC;
 
     // KPI
     const diffSpy = sel.finalUsd - spy.finalUsd;
@@ -444,15 +474,14 @@
             <span style="display:inline-block;inline-size:10px;block-size:10px;border-radius:50%;background:${r.color};margin-inline-end:6px;"></span>
             ${r.name}${tierBadge}
           </th>
-          <td data-label="戰鬥評分"><span class="score-pill ${scoreCls}">${r.score} 分</span></td>
-          <td data-label="期末實拿"><strong>${fmtUsd(r.finalUsd)}</strong></td>
-          <td data-label="較純 SPY" class="${diff >= 0 ? 'pos' : 'neg'}">${diff >= 0 ? '+' : '-'}${fmtWan(Math.abs(diff))}</td>
-          <td data-label="年化 CAGR" class="${r.cagrPct >= 0 ? 'pos' : 'neg'}"><strong>${fmtPct(r.cagrPct)}</strong></td>
-          <td data-label="最大回撤" class="neg">${r.mddPct.toFixed(2)}%</td>
-          <td data-label="夏普 / 卡瑪">${r.sharpe.toFixed(2)} / ${r.calmar.toFixed(2)}</td>
-          <td data-label="攻擊次數">${atkCount > 0 ? `⚡ ${atkCount} 次` : '0 次'}</td>
-          <td data-label="微調">
-            <button type="button" class="btn" style="padding:0.18rem 0.5rem;font-size:0.75rem;" data-clone="${r.planId}">載入微調</button>
+          <td data-label="戰力分"><span class="score-pill ${scoreCls}">${r.score} 分</span></td>
+          <td data-label="最後拿到"><strong>${fmtUsd(r.finalUsd)}</strong></td>
+          <td data-label="贏 SPY" class="${diff >= 0 ? 'pos' : 'neg'}">${diff >= 0 ? '+' : '-'}${fmtWan(Math.abs(diff))}</td>
+          <td data-label="每年賺" class="${r.cagrPct >= 0 ? 'pos' : 'neg'}"><strong>${fmtPct(r.cagrPct)}</strong></td>
+          <td data-label="最多跌" class="neg">${r.mddPct.toFixed(2)}%</td>
+          <td data-label="攻勢">${atkCount > 0 ? `⚡ ${atkCount} 次` : '0 次'}</td>
+          <td data-label="調整">
+            <button type="button" class="btn" style="padding:0.18rem 0.5rem;font-size:0.75rem;" data-clone="${r.planId}">套用</button>
           </td>
         </tr>
       `;
@@ -601,84 +630,92 @@
 
     const slides = [
       {
-        kicker: 'Slide 01 / 08 · 第七組破題',
-        title: '左圖看 2022 股債雙殺：老師為何精心挑出 PDBC 與短債？',
-        caption: '數據來源：課堂 2000–2026 年度報酬表（2022 年股債齊跌，唯獨商品 PDBC +19.2% 與短債 +1.4% 逆勢上漲）',
+        kicker: '第 1 / 8 頁 · 開場破題',
+        title: '2022 年什麼都跌，只有這幾樣撐住',
+        caption: '2022 年度報酬：紅負綠正（商品 +19.2%、短債 +1.4%、黃金 -0.8%）',
+        script: '大家好，我們是第七組，看 2020 到 2026 年、本金 100 萬美金。先看左圖的 2022 年：股市跟中長債一起大跌，只有商品、短債跟黃金撐住。這代表老師挑這張表很用心，不能只靠單一資產！',
         loadPlanId: 'p_spy100',
         points: [
-          { tag: '數據鐵證 01', title: '單一資產無永遠贏家', num: '2022 年 SPY -18.2% · 0050(USD) -29.1%', body: '從左側長條圖可一眼看到：2022 年股市與中債 IEF（-15.2%）全面重挫，沒有單一商品能無條件年年領先。' },
-          { tag: '數據鐵證 02', title: 'PDBC 是老師用心挑的抗通膨王牌', num: '2022 年 PDBC 逆勢狂飆 +19.24%', body: '面對惡性通膨與能源衝擊，大宗商品 PDBC、短債 T-Bill（+1.38%）與黃金 GLD（-0.77%）成了唯三護盤英雄！' }
+          { tag: '重點 1', title: '沒有東西能年年第一', num: '2022 年 SPY -18% · 0050 -29%', body: '股市大跌那年，傳統中債 IEF 也跟著跌 15%。' },
+          { tag: '重點 2', title: '老師特別放商品的原因', num: 'PDBC 逆勢 +19.2% · 短債 +1.4%', body: '通膨來時，商品跟短債才是真正的保護傘。' }
         ]
       },
       {
-        kicker: 'Slide 02 / 08 · 財表資料來源嚴格查核',
-        title: '課堂原表的「2026 年」其實是 12/11 截圖，非題目 11/30！',
-        caption: '灰色條為原表 (2026/12/11 YTD)；藍色條為左側題目指定截止日 (2026/11/30 YTD)',
+        kicker: '第 2 / 8 頁 · 資料查核',
+        title: '小發現：老師的 2026 數字只到 12 月 11 號',
+        caption: '灰條＝老師原表（12/11）；藍條＝題目要求（11/30）',
+        script: '我們先幫大家檢查了右邊的財表：2005 到 2025 年都超準！只有 2026 年那一行是 12 月 11 號的數字，跟題目寫的 11 月底差了一點，我們兩版都算好了。另外 0050 換成美金會有匯差喔。',
         loadPlanId: 'p_0050_100',
         points: [
-          { tag: '查核破案 01', title: '2026 時間戳記落差', num: 'SPY：原表 +4.2% vs 題目 +8.3%', body: '12 月上旬急跌造成兩口徑差距；系統與下載之 .md 報告已同時保留原表與題目雙口徑供課堂核對。' },
-          { tag: '查核破案 02', title: '匯率與早期代理全數解碼', num: '0050 2026 原幣 +50.7% vs 美金 +42.7%', body: '原表 2005–2025 準確率 99.9%+；短債 2010–15 負報酬證實為 BIL 內扣費，IEF 掛牌前吻合 VFITX，PDBC 吻合 DBC。' }
+          { tag: '發現 1', title: '2026 年日期差 11 天', num: 'SPY 原表 +4.2% vs 11月底 +8.3%', body: '12 月初剛好跌一波，我們兩種版本都保留好了。' },
+          { tag: '發現 2', title: '0050 要算匯差才公平', num: '2026 原幣 +50.7% · 換美金 +42.7%', body: '題目給的是 100 萬美金，換回美金會少一點匯差。' }
         ]
       },
       {
-        kicker: 'Slide 03 / 08 · 競賽必答問題 A',
-        title: '股債共舞能應付股災嗎？可以，但「短債」完勝「中長債」！',
-        caption: '第七組（2020/01–2026/11）百萬美金實證：82 / 73 / 55 法則配短債全面領先 IEF',
+        kicker: '第 3 / 8 頁 · 問題 A',
+        title: '股債搭配能擋股災嗎？可以，但要選短債',
+        caption: '100 萬美金放在 82 / 73 / 55 法則：藍條（短債）全部贏灰條（中債）',
+        script: '回答第一題：股債搭配能不能擋股災？答案是可以！但看左圖，不管是 82、73 還是 55，配「短債」都比配「中長債」多賺，而且 55 短債中途最多只跌 17%，比全押美股安心太多了。',
         loadPlanId: 'p_73_tbill',
         points: [
-          { tag: '對決結果', title: '三組配比短債全數勝出', num: `73 短債 ${fmtWan(map.p_73_tbill.finalUsd)} > 中債 ${fmtWan(map.p_73_ief.finalUsd)}`, body: '2020 降息股災兩者皆保護得不錯，但 2022 暴力升息重創 IEF（波段最大跌 -23.9%），短債則全程零回撤並生高息。' },
-          { tag: '核心結論', title: '防禦端要穩，才能發動抄底', num: '55 短債 MDD 僅 -17.14%（大盤 -33.7%）', body: '股災底部需要「不會縮水的現金彈藥」，1-3 月 T-Bill 是現代股債共舞最可靠的壓艙石。' }
+          { tag: '比較', title: '短債 3 組全部贏中債', num: `73 短債 ${fmtWan(map.p_73_tbill.finalUsd)} > 中債 ${fmtWan(map.p_73_ief.finalUsd)}`, body: '2022 升息讓中債也跌 24%，短債卻一直領利息。' },
+          { tag: '結論', title: '守住本金，大跌才有子彈', num: '55 短債最多只跌 -17.1%', body: '全押美股最多跌 33.7%，配短債比較抱得住。' }
         ]
       },
       {
-        kicker: 'Slide 04 / 08 · 競賽必答問題 B & 高現金支線',
-        title: '可以穩定獲利嗎？逐年金額實證「穩健翻倍 ＋ 高現金反超」',
-        caption: '每年底帳戶實際拿到多少美金（單位：萬美元），高現金 DCA 支線穩步爬升並在後段反超純 SPY',
+        kicker: '第 4 / 8 頁 · 問題 B',
+        title: '能穩定賺錢嗎？可以，留 30% 現金也贏',
+        caption: '每年底帳戶有多少錢（單位：萬美金）',
+        script: '回答第二題：能穩定賺錢嗎？可以！像策略 4 台美各半加債券，7 年裡有 6 年賺錢。如果你怕跌、想留 30% 現金慢慢買，遇到跌 20% 再加快買進，最後竟然比一口氣全押美股 SPY 還賺！',
         loadPlanId: 'p_cash_dca_smart',
         points: [
-          { tag: '策略 4 穩健表現', title: '7 年中 6 年正報酬', num: `波動度砍半（12.2%）· 期末 ${fmtWan(map.p_s4_drg38.finalUsd)}`, body: '台美雙核心 60% 搭配 40% 債券年度再平衡，夏普比率達 0.80，大幅降低投資人半途恐慌砍倉的機率。' },
-          { tag: '高現金定期定額支線', title: '抱著 30% 現金也能贏純 SPY！', num: `期末 ${fmtWan(map.p_cash_dca_smart.finalUsd)} > 純 SPY ${fmtWan(map.p_spy100.finalUsd)}`, body: '閒置現金停泊 T-Bill 賺 4%~5% 利息，遇跌破 -20% 啟動 3.5 倍加速扣款，兼具心態安定與報酬勝出。' }
+          { tag: '策略 4', title: '波動少一半，7 年賺 6 年', num: `100 萬變 ${fmtWan(map.p_s4_drg38.finalUsd)}`, body: '美股 30%＋0050 30%＋短中債 40%，穩穩往上爬。' },
+          { tag: '留現金', title: '抱 30% 現金定期定額', num: `最後 ${fmtWan(map.p_cash_dca_smart.finalUsd)}（贏純 SPY）`, body: '閒置現金先領短債利息，大跌再加快扣款就反超了。' }
         ]
       },
       {
-        kicker: 'Slide 05 / 08 · 挑戰書上經典「跌 38%」',
-        title: '一圖看懂：為何書上「跌 38% 發動」在第七組 0 次觸發？',
-        caption: '紅線為書上 -38% 門檻：SPY 2020 止於 -33.7%、2022 止於 -24.5%；台股 0050(USD) 卻跌破 -43.1%！',
+        kicker: '第 5 / 8 頁 · 挑戰書上 -38%',
+        title: '為什麼書上說「跌 38% 抄底」，這 7 年都沒觸發？',
+        caption: '紅線 -38%：美股 SPY（藍）沒碰到；台股 0050（紅）有跌破！',
+        script: '再來我們挑戰書上的規則：大盤跌 38% 才抄底。看左圖，這 7 年美股最慘只跌 33.7%，差一點點完全沒買到！但紅線的 0050 在 2022 年跌破 43%，所以改看台美兩邊誰跌破就買誰，就能撿到便宜。',
         loadPlanId: 'p_s4_drg38',
         points: [
-          { tag: '盲點 01', title: '央行救市加速，SPY 差一點點踏空', num: '2020 SPY 最大 -33.72%（距 -38% 差 4.3%）', body: '書上 -38% 取材自 2000/2008 世紀大崩盤；但現代無限印鈔讓 V 轉變快，死守 SPY -38% 會七年一槍未發。' },
-          { tag: '盲點 02', title: '改看「台美雙引擎」救活 -38%！', num: '2022/09 台股 0050(USD) 觸發 -38% 買點', body: '兩市場各自監控回撤，就能精準在台積電大底啟動抄底，吃到後續 +76% 反彈！' }
+          { tag: '原因 1', title: '美股差一點點沒跌到 38%', num: '2020 年 SPY 最慘 -33.7%', body: '現在央行救市很快，只等 -38% 會錯過好幾次買點。' },
+          { tag: '解法', title: '台美兩邊分開看跌幅', num: '2022 年 0050 最慘 -43.1%', body: '誰先跌破就買誰，就能在 2022 底部買到台積電。' }
         ]
       },
       {
-        kicker: 'Slide 06 / 08 · 現場互動挑戰台',
-        title: '即時實測：跌多少發動？割幾成防禦？攻誰最賺？',
-        caption: '黃線＝現場動態攻勢（橙點攻擊／綠點收割）；灰虛線＝不攻擊靜態基底',
+        kicker: '第 6 / 8 頁 · 現場玩給你看',
+        title: '現場點按鈕：跌多少買、割幾成最賺？',
+        caption: '黃線＝有抄底；灰虛線＝死抱不動（橘點＝進場買、綠點＝漲回換回）',
+        script: '這一頁可以直接點給大家看！原本跌 38% 只看美股，一槍都沒發，停在 271 萬。現在我點一下「跌 -28%」跟「雙引擎」，黃線馬上噴到 319 萬，多賺快 50 萬！',
         loadPlanId: 'p_gold_king',
         isInteractiveChallenge: true,
         points: [
-          { tag: '即時跑分結果', title: `跌 -${state.pptChallengeDrop}% · 割 ${state.pptChallengeCut}% · ${state.pptChallengeDual ? '雙引擎' : '單看SPY'}`, num: `期末 ${fmtWan(chalLive.finalUsd)} · 評分 ${chalLive.score} 分`, body: `較靜態基底（${fmtWan(chalStatic.finalUsd)}）差距 ${chalLive.finalUsd >= chalStatic.finalUsd ? '+' : ''}${fmtWan(chalLive.finalUsd - chalStatic.finalUsd)}，共發動 ${chalLive.trades.filter(t => t.type === 'attack').length} 次抄底攻擊！` },
-          { tag: '實證甜蜜點', title: '-28% ~ -30% ＋ 回到前高割回', num: 'MDD 控制在 -24.7% 內', body: '建議在簡報現場點點看「跌 -38% 單看 SPY」vs「跌 -28% 雙引擎」的曲線分叉，說服力瞬間爆表！' }
+          { tag: '目前成績', title: `跌 -${state.pptChallengeDrop}% · 割 ${state.pptChallengeCut}% · ${state.pptChallengeDual ? '雙引擎' : '只看美股'}`, num: `最後 ${fmtWan(chalLive.finalUsd)}（${chalLive.score} 分）`, body: `比不動多賺 ${chalLive.finalUsd >= chalStatic.finalUsd ? '+' : ''}${fmtWan(chalLive.finalUsd - chalStatic.finalUsd)}，總共買了 ${chalLive.trades.filter(t => t.type === 'attack').length} 次。` },
+          { tag: '建議', title: '抓「跌 28% ~ 30%」最剛好', num: '漲回高點就收割換回防禦', body: '不會太早把錢打光，也不會像 -38% 苦等不到。' }
         ]
       },
       {
-        kicker: 'Slide 07 / 08 · 競賽必答問題 C（超額報酬）',
-        title: '加入「黃金 GLD」與「動能 SPMO 攻 QQQ」雙王牌制霸',
-        caption: '第七組（100萬美金起）各主力策略期末實拿美金與戰鬥評分排行',
+        kicker: '第 7 / 8 頁 · 問題 C',
+        title: '加什麼能賺更多？黃金 ＋ 跌深抄底！',
+        caption: '第七組（100 萬美金起）主力策略最後拿回多少錢與戰力分數',
+        script: '回答第三題：要怎麼賺超過大盤？只用老師給的商品，把中債換成黃金、再加跌 28% 抄底，就能拿到 319 萬，贏美股快 70 萬！如果進階再搭動能股 SPMO 並趁大跌買 QQQ，甚至衝到 344 萬！',
         loadPlanId: 'p_mom_qqq_attack',
         points: [
-          { tag: '基本版王牌', title: '黃金取代 IEF ＋ 雙引擎(-28%)', num: `期末 ${fmtWan(map.p_gold_king.finalUsd)} · ${map.p_gold_king.score} 分`, body: '完全只用老師給的 6 大標的（股60/短債20/黃金20），就能贏純 SPY 超過 +70 萬美金且 MDD 更低！' },
-          { tag: '進階學派王牌', title: 'SPMO 動能 ＋ 跌深攻 QQQ', num: `期末 ${fmtWan(map.p_mom_qqq_attack.finalUsd)} · ${map.p_mom_qqq_attack.score} 分全場第一`, body: '結合先前研究心得：用強者恆強的 SPMO 取代拖累牛市的低波 SPLV，股災再割防禦池去買反彈最猛的 QQQ！' }
+          { tag: '基本版冠軍', title: '黃金王牌（只用老師 6 標的）', num: `最後 ${fmtWan(map.p_gold_king.finalUsd)}（贏純 SPY +69 萬）`, body: '股 60%＋短債 20%＋黃金 20%，大跌 28% 抄底。' },
+          { tag: '進階版冠軍', title: '動能 SPMO ＋ 大跌買 QQQ', num: `最後 ${fmtWan(map.p_mom_qqq_attack.finalUsd)}（${map.p_mom_qqq_attack.score} 分第一）`, body: '平常買強勢動能股，大跌割資金去買反彈最快的 QQQ。' }
         ]
       },
       {
-        kicker: 'Slide 08 / 08 · 全組別四區間橫掃總結',
-        title: '不只贏第七組！第 1～9 組全部四個歷史區間一網打盡',
-        caption: '黃金王牌與動能王牌在全部四種課堂題目情境皆大幅擊敗純 SPY 與傳統靜態配置',
+        kicker: '第 8 / 8 頁 · 全組別總結',
+        title: '不只第七組，四個題目區間全部都贏！',
+        caption: '黃金王牌與動能王牌在所有組別區間（1～9 組）都打敗純 SPY',
+        script: '最後我們把第 1 組到第 9 組的題目也全部跑過一遍！不管是哪一段時間，這套方法都比全押美股賺更多、跌更少。謝謝大家，後面可以切回網站現場調給老師看！',
         loadPlanId: 'p_gold_king',
         points: [
-          { tag: '橫掃驗證', title: '四組區間「報酬更高、回撤更淺」', num: 'G1-2 / G3-4 / G7 / G8-9 全線制霸', body: '無論終點落在 2023/01 低谷或 2026/11 高峰，短債彈藥庫 ＋ 黃金 ＋ 雙引擎攻勢都展現極佳穿越週期能力。' },
-          { tag: '上台總結金句', title: '選對防禦彈藥，敢在恐慌時扣板機', num: '先求不重傷，再靠紀律攻勢放大勝果', body: '歡迎切至「互動回測室」或「跑分總覽」讓老師與同學現場點選任意比例試算！' }
+          { tag: '全區間驗證', title: '1～9 組全部四個題目都領先', num: '賺更多、中途跌更少', body: '遇到空頭低點或 AI 多頭，都能穩穩穿越牛熊。' },
+          { tag: '一句話總結', title: '平常穩住，大跌敢買', num: '短債當子彈 · 黃金當盾牌', body: '想現場試其他比例，點右上角就能回實驗室！' }
         ]
       }
     ];
@@ -703,6 +740,7 @@
     $('pptKicker').textContent = sl.kicker;
     $('pptTitle').textContent = sl.title;
     $('pptChartCaption').textContent = sl.caption;
+    $('pptScriptBox').innerHTML = `<strong>🎤 照著念：</strong>${sl.script || ''}`;
     $('pptStage').classList.toggle('has-spotlight', state.spotlightIdx >= 0);
 
     const liveBox = $('pptLiveChallenge');
