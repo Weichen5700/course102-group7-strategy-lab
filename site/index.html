@@ -3,164 +3,167 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>102 課程第七組 &amp; 全組別 PK 投資戰情室｜互動簡報與神龍擺尾回測系統</title>
+  <title>102 課程第七組 &amp; 全組別 PK 投資戰情室｜簡報與動態攻勢回測</title>
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
   <header class="topbar">
     <div class="topbar-inner">
       <div class="brand">
-        <span class="brand-badge">102 課程 PK 戰情室</span>
-        <span>第七組主場 ＆ 全組別跨資產動態攻擊實驗室</span>
+        <span class="brand-badge">102 課程 PK</span>
+        <span>第七組主場 ＆ 全組別回測戰情室</span>
       </div>
 
       <nav class="main-nav" aria-label="主檢視模式切換">
-        <button type="button" class="nav-btn" data-view="lab" aria-current="page">🧪 互動戰情回測室（支線一＆二）</button>
-        <button type="button" class="nav-btn" data-view="ppt">🎬 上台 PPT 簡報播放（含聚焦動畫）</button>
-        <button type="button" class="nav-btn" data-view="history">📚 2000–2026 歷史報酬 ＆ 學派圖鑑（支線三）</button>
+        <button type="button" class="nav-btn" data-view="lab" aria-current="page">🧪 互動回測室</button>
+        <button type="button" class="nav-btn" data-view="ppt">🎬 上台簡報（含數據圖表）</button>
+        <button type="button" class="nav-btn" data-view="history">📊 跑分總覽 ＆ 歷史圖表（支線三）</button>
       </nav>
 
       <div class="export-actions">
-        <button type="button" class="btn btn-dark-outline" id="btnOpenGuide">📖 規則與查核說明</button>
-        <button type="button" class="btn btn-dark-outline" id="btnExportCsv">📊 下載數據 CSV</button>
-        <button type="button" class="btn btn-dark-outline" id="btnExportJson">💾 匯出策略 JSON</button>
-        <button type="button" class="btn btn-gold" id="btnExportMd">📄 下載當前題目報告 (.md)</button>
+        <button type="button" class="btn btn-dark-outline" id="btnOpenGuide">📖 規則說明</button>
+        <button type="button" class="btn btn-dark-outline" id="btnExportCsv">📥 下載 CSV</button>
+        <button type="button" class="btn btn-dark-outline" id="btnPreviewJson">🔍 檢視策略 JSON</button>
+        <button type="button" class="btn btn-gold" id="btnExportMd">📄 下載完整報告 (.md)</button>
       </div>
     </div>
   </header>
 
   <div class="container">
-    <!-- 支線一 & 支線二（拆開各組題目）& 支線三（全歷史）快速切換列 -->
-    <section class="scenario-bar" aria-label="選擇各組別競賽題目區間">
-      <div class="scenario-bar-label">
-        <span>🔀 切換競賽題目支線（支線一：第七組主場 ／ 支線二：拆解第 1～9 組全部題目 ／ 支線三：27 年全歷史）</span>
-        <span style="color:#1d4ed8;">點擊不同題目，下方三大問題濃縮、圖表落點與每年實拿金額將即時重算！</span>
+    <!-- 支線題目切換 ＋ 基本版 / 進階版 總開關 -->
+    <section class="scenario-bar" aria-label="選擇競賽題目與標的複雜度">
+      <div class="scenario-bar-top">
+        <div style="font-size:0.84rem;font-weight:700;color:#475569;">
+          🔀 切換競賽題目（支線一：第七組主場 ／ 支線二：第 1～9 組全拆解）
+        </div>
+        <div style="display:flex;align-items:center;gap:0.55rem;flex-wrap:wrap;">
+          <span style="font-size:0.8rem;font-weight:700;color:#475569;">標的模式：</span>
+          <div class="mode-switch-wrap" role="group" aria-label="切換基本版或進階學派版">
+            <button type="button" class="mode-pill" id="btnModeBasic" aria-pressed="true">基本版（老師 6 標的）</button>
+            <button type="button" class="mode-pill" id="btnModeAdvanced" aria-pressed="false">進階版（+ QQQ / SPMO / SPLV）</button>
+          </div>
+        </div>
       </div>
       <div class="scenario-pills" id="scenarioPills"></div>
     </section>
 
     <!-- ==========================================
-         檢視 1：🧪 互動戰情回測實驗室
+         檢視 1：🧪 互動回測室（支線一＆二）
          ========================================== -->
     <main id="viewLab">
-      <!-- 大標與三大題目濃縮解答 -->
       <section class="hero-banner" aria-labelledby="heroTitle">
-        <div class="hero-top">
-          <div>
-            <span class="hero-badge" id="heroBadge">支線一 · 第七組主場</span>
-            <h1 id="heroTitle">題目 3（第七組主場）：2020/01 – 2026/11</h1>
-            <div class="macro-tags" id="heroTags"></div>
-          </div>
-        </div>
+        <span class="hero-badge" id="heroBadge">支線一 · 第七組主場</span>
+        <h1 id="heroTitle">題目 3（第七組主場）：2020/01 – 2026/11</h1>
+        <div class="macro-tags" id="heroTags"></div>
         <div class="qa-trio">
           <article class="qa-card">
-            <h2>🅰️ 股債共舞的策略，可以應付股災嗎？</h2>
+            <h2>A. 股債共舞能應付股災嗎？</h2>
             <p id="qaA"></p>
           </article>
           <article class="qa-card">
-            <h2>🅱️ 可以穩定獲利嗎？</h2>
+            <h2>B. 可以穩定獲利嗎？</h2>
             <p id="qaB"></p>
           </article>
           <article class="qa-card">
-            <h2>🆎 可以加入何種資產、戰術調整獲超額報酬？</h2>
+            <h2>C. 加什麼資產與戰術賺更多？</h2>
             <p id="qaC"></p>
           </article>
         </div>
       </section>
 
-      <!-- 四大核心計算重點計分板 -->
-      <section class="kpi-grid" aria-label="選中策略四大核心績效指標">
+      <!-- 五大重點計分板 -->
+      <section class="kpi-grid" aria-label="選中策略核心績效指標">
         <div class="kpi-card">
-          <div class="kpi-label">① 總投入本金（USD）</div>
+          <div class="kpi-label">總投入本金（USD）</div>
           <div class="kpi-value" id="kpiInvested">$1,000,000</div>
           <div class="kpi-sub" id="kpiInvestedSub"></div>
         </div>
         <div class="kpi-card kpi-profit">
-          <div class="kpi-label">② 期末實際拿到多少錢（USD）</div>
+          <div class="kpi-label">期末實拿美金（USD）</div>
           <div class="kpi-value" id="kpiFinal">$0</div>
           <div class="kpi-sub" id="kpiFinalSub"></div>
         </div>
         <div class="kpi-card kpi-cagr">
-          <div class="kpi-label">③ 年化報酬率（CAGR）</div>
+          <div class="kpi-label">年化報酬率（CAGR）</div>
           <div class="kpi-value" id="kpiCagr">0%</div>
           <div class="kpi-sub" id="kpiCagrSub"></div>
         </div>
         <div class="kpi-card kpi-mdd">
-          <div class="kpi-label">④ 最大回撤（MDD 股災最深跌幅）</div>
+          <div class="kpi-label">最大回撤（MDD）</div>
           <div class="kpi-value" id="kpiMdd">0%</div>
           <div class="kpi-sub" id="kpiMddSub"></div>
         </div>
         <div class="kpi-card kpi-score">
-          <div class="kpi-label">🏆 綜合戰鬥評分（風險調整效率）</div>
+          <div class="kpi-label">🏆 綜合戰鬥評分</div>
           <div class="kpi-value" id="kpiScore">0 分</div>
           <div class="kpi-sub" id="kpiScoreSub"></div>
         </div>
       </section>
 
       <div class="lab-grid">
-        <!-- 左欄：配置與發動攻擊（神龍擺尾）即時調整器 -->
-        <aside class="card" aria-label="自訂資產配置與發動攻擊戰術控制台">
+        <!-- 左欄：簡潔直覺的配置與三步驟動態攻勢控制 -->
+        <aside class="card" aria-label="資產配置與動態攻勢控制台">
           <div class="card-header">
-            <h2 class="card-title">🎛️ 配置與動態攻擊調校台</h2>
-            <button type="button" class="btn btn-primary" id="btnSaveCustomPlan" style="font-size:0.8rem;padding:0.32rem 0.65rem;">➕ 存入排行榜比較</button>
+            <h2 class="card-title">🎛️ 配置與攻勢設定</h2>
+            <button type="button" class="btn btn-primary" id="btnSaveCustomPlan" style="font-size:0.78rem;padding:0.28rem 0.6rem;">➕ 存入排行比較</button>
           </div>
 
           <div class="control-section">
-            <h3 class="section-subtitle">01 · 投入本金與計價模式</h3>
+            <h3 class="section-subtitle">1. 本金與模式</h3>
             <div class="input-row">
               <label class="field-label">
-                期初投入美金 ($)
+                期初美金 ($)
                 <input type="number" id="inpInitial" min="10000" step="100000" value="1000000">
               </label>
               <label class="field-label">
-                次年起每年初追加 ($)
+                每年初追加 ($)
                 <input type="number" id="inpAddition" min="0" step="10000" value="0">
               </label>
             </div>
             <div class="input-row">
               <label class="field-label">
-                建倉與現金流模式
+                投資方式
                 <select id="selExecMode">
-                  <option value="lump">單筆投入 ＋ 再平衡／神龍攻擊</option>
-                  <option value="cash_dca">高現金保留(短債生息) ＋ 定期定額</option>
+                  <option value="lump">單筆 ＋ 再平衡 / 動態攻勢</option>
+                  <option value="cash_dca">高現金短債 ＋ 定期定額</option>
                 </select>
               </label>
               <label class="field-label">
-                0050 匯率計算口徑
+                0050 匯率口徑
                 <select id="selCurrencyMode">
-                  <option value="usd">折算真實美金（含匯差，嚴謹推薦）</option>
-                  <option value="twd">原幣報酬直算（對照課堂原表）</option>
+                  <option value="usd">真實美金（含匯差）</option>
+                  <option value="twd">原幣報酬（對照原表）</option>
                 </select>
               </label>
             </div>
-            <div id="dcaConfigBox" hidden style="background:#ecfeff;border:1px solid #06b6d4;padding:0.65rem;border-radius:8px;margin-block-top:0.4rem;">
+            <div id="dcaConfigBox" hidden style="background:#ecfeff;border:1px solid #06b6d4;padding:0.6rem;border-radius:8px;">
               <div class="input-row" style="margin-block-end:0.35rem;">
                 <label class="field-label">
-                  股票分幾個月定期定額
+                  分幾個月定期定額
                   <input type="number" id="inpDcaMonths" min="6" max="120" value="36">
                 </label>
-                <div style="font-size:0.78rem;color:#0e7490;align-self:end;">
-                  ※ 下方「1-3月 T-Bill」設定之 % 將作為<strong>永久保留高現金安全墊</strong>！
+                <div style="font-size:0.76rem;color:#0e7490;align-self:end;">
+                  ※ <strong>1-3月 T-Bill</strong> 比重即為永久保留之現金墊。
                 </div>
               </div>
-              <label style="display:flex;align-items:center;gap:0.45rem;font-size:0.82rem;font-weight:700;color:#0f172a;cursor:pointer;">
+              <label style="display:flex;align-items:center;gap:0.4rem;font-size:0.8rem;font-weight:700;cursor:pointer;">
                 <input type="checkbox" id="chkDcaBoost" checked>
-                股災跌破 -20% 時啟動 3.5 倍加速扣款（創高補回現金墊）
+                大盤跌破 -20% 時自動 3.5 倍加速扣款
               </label>
             </div>
           </div>
 
           <div class="control-section">
             <div class="section-subtitle">
-              <span>02 · 常態資產配置比重（含動能／低波學派）</span>
-              <button type="button" class="btn" id="btnNormalizeWeights" style="padding:0.18rem 0.5rem;font-size:0.75rem;">⚖️ 一鍵配平100%</button>
+              <span id="lblAllocMode">2. 資產比重（基本版 6 標的）</span>
+              <button type="button" class="btn" id="btnNormalizeWeights" style="padding:0.16rem 0.45rem;font-size:0.74rem;">⚖️ 配平100%</button>
             </div>
             <div class="weight-list" id="weightSliders"></div>
             <div class="weight-sum-bar">
               <span id="weightSumText">合計：100%</span>
               <label style="font-size:0.78rem;font-weight:600;">
                 再平衡：
-                <select id="selRebalance" style="padding:0.15rem 0.3rem;border-radius:5px;border:1px solid #cbd5e1;">
+                <select id="selRebalance" style="padding:0.14rem 0.3rem;border-radius:5px;border:1px solid #cbd5e1;">
                   <option value="YE">每年底</option>
                   <option value="QE">每季底</option>
                   <option value="NONE">不平衡</option>
@@ -169,95 +172,115 @@
             </div>
           </div>
 
-          <!-- 解決痛點：直覺化發動攻擊（神龍擺尾）設定器 -->
+          <!-- 極簡直覺三步驟：動態攻勢（神龍擺尾） -->
           <div class="control-section" id="attackConfigBox">
             <div class="section-subtitle">
-              <span>03 · ⚡ 發動攻擊戰術（神龍擺尾）</span>
-              <span id="liveTriggerBadge" style="font-size:0.75rem;padding:0.15rem 0.5rem;border-radius:99px;"></span>
+              <span>3. ⚡ 動態攻勢（跌深抄底）</span>
+              <span id="liveTriggerBadge" style="font-size:0.73rem;padding:0.14rem 0.48rem;border-radius:99px;"></span>
             </div>
 
-            <label style="display:flex;align-items:center;gap:0.5rem;font-weight:800;font-size:0.88rem;cursor:pointer;">
+            <label style="display:flex;align-items:center;gap:0.45rem;font-weight:700;font-size:0.85rem;cursor:pointer;">
               <input type="checkbox" id="chkAttackEnabled" checked>
-              啟用「大盤深跌時割防禦資產發動攻擊」
+              啟用「跌深時賣防禦資產抄底」
             </label>
 
-            <div class="attack-box" id="attackInnerControls">
-              <div style="font-size:0.82rem;font-weight:800;color:#78350f;">① 大盤累積跌多少 % 發動攻擊？（挑戰書上 -38%）</div>
+            <div class="attack-simple-card" id="attackInnerControls">
+              <!-- 一眼看懂三步流程卡 -->
+              <div class="attack-flow-strip" aria-label="目前攻擊策略三步驟摘要">
+                <div class="flow-step"><small>① 觸發</small><strong id="flowStep1">台或美 跌 -28%</strong></div>
+                <div class="flow-arrow">➔</div>
+                <div class="flow-step"><small>② 動作</small><strong id="flowStep2">割 100% 防禦買原股</strong></div>
+                <div class="flow-arrow">➔</div>
+                <div class="flow-step"><small>③ 收割</small><strong id="flowStep3">回前高割回</strong></div>
+              </div>
+
+              <div style="font-size:0.8rem;font-weight:800;color:#78350f;">① 跌多少就發動？</div>
               <div class="chip-row">
                 <button type="button" class="chip" data-drop-chip="0">不發動</button>
                 <button type="button" class="chip" data-drop-chip="20">-20%</button>
-                <button type="button" class="chip" data-drop-chip="25">-25%</button>
-                <button type="button" class="chip" data-drop-chip="28">-28% (推薦)</button>
+                <button type="button" class="chip" data-drop-chip="28">-28% 推薦</button>
                 <button type="button" class="chip" data-drop-chip="30">-30%</button>
-                <button type="button" class="chip" data-drop-chip="38">-38% (書上)</button>
-              </div>
-              <div style="display:flex;align-items:center;gap:0.5rem;margin-block-end:0.6rem;">
-                <input type="range" id="rngDropPct" min="15" max="50" step="1" value="28" style="flex:1;accent-color:#d97706;" aria-label="自訂觸發跌幅百分比">
-                <strong id="lblDropPct" style="min-inline-size:44px;text-align:end;color:#b45309;">-28%</strong>
+                <button type="button" class="chip" data-drop-chip="38">-38% 書上</button>
               </div>
 
-              <label class="field-label" style="margin-block-end:0.6rem;">
-                監控訊號來源
-                <select id="selSignalMode">
-                  <option value="dual">台美雙引擎各自觸發（SPY 或 0050 誰跌破就買誰）</option>
-                  <option value="spy">傳統單看美股 SPY 累積跌幅</option>
-                </select>
-              </label>
-
-              <div style="font-size:0.82rem;font-weight:800;color:#78350f;">② 願意割多少防禦資產（短債／長債／金）過去？</div>
+              <div style="font-size:0.8rem;font-weight:800;color:#78350f;">② 要割幾成防禦資金過去？</div>
               <div class="chip-row">
-                <button type="button" class="chip" data-cut-chip="25">割 25%</button>
-                <button type="button" class="chip" data-cut-chip="50">割 50% (半倉)</button>
+                <button type="button" class="chip" data-cut-chip="50">割一半 (50%)</button>
                 <button type="button" class="chip" data-cut-chip="75">割 75%</button>
-                <button type="button" class="chip" data-cut-chip="95">留 5% 餘全上</button>
-                <button type="button" class="chip" data-cut-chip="100">割 100% (全軍攻擊)</button>
+                <button type="button" class="chip" data-cut-chip="100">全部壓上 (100%)</button>
               </div>
 
-              <div class="input-row" style="margin-block-end:0;">
-                <label class="field-label">
-                  攻擊轉買標的（箭頭）
-                  <select id="selBuyTarget">
-                    <option value="pro_rata">按原股票比例加碼</option>
-                    <option value="QQQ">集中買 QQQ (科技箭頭)</option>
-                    <option value="SPMO">集中買 SPMO (動能學派)</option>
-                    <option value="SPY">集中買 SPY (美股大盤)</option>
-                    <option value="TW0050_USD">集中買 0050 (台股龍頭)</option>
-                  </select>
-                </label>
-                <label class="field-label">
-                  ③ 何時收割歸還防禦池？
-                  <select id="selExitMode">
-                    <option value="prev_peak">重返前波高點即割回</option>
-                    <option value="peak_plus_10">突破前高 +10% 割回</option>
-                    <option value="rebound_50">自谷底漲回 +50% 割回</option>
-                  </select>
-                </label>
-              </div>
+              <!-- 進階微調摺疊，保持預設極度清爽 -->
+              <details class="advanced-drawer" id="attackAdvancedDrawer">
+                <summary>⚙️ 展開細調（精確跌幅、雙引擎監控、轉買箭頭、收割條件）</summary>
+                <div style="margin-block-start:0.55rem;">
+                  <div style="display:flex;align-items:center;gap:0.45rem;margin-block-end:0.5rem;">
+                    <span style="font-size:0.78rem;font-weight:700;color:#78350f;">精確跌幅：</span>
+                    <input type="range" id="rngDropPct" min="15" max="50" step="1" value="28" style="flex:1;accent-color:#d97706;" aria-label="精確觸發跌幅">
+                    <strong id="lblDropPct" style="min-inline-size:40px;text-align:end;color:#b45309;">-28%</strong>
+                  </div>
+                  <label class="field-label" style="margin-block-end:0.45rem;">
+                    監控方式
+                    <select id="selSignalMode">
+                      <option value="dual">台美雙引擎各自看（誰跌破買誰）</option>
+                      <option value="spy">只看美股 SPY 跌幅</option>
+                    </select>
+                  </label>
+                  <div class="input-row" style="margin-block-end:0;">
+                    <label class="field-label">
+                      轉買標的
+                      <select id="selBuyTarget">
+                        <option value="pro_rata">原股票比例</option>
+                        <option value="SPY">SPY 美股</option>
+                        <option value="TW0050_USD">0050 台股</option>
+                        <option value="QQQ">QQQ 科技 (進階)</option>
+                        <option value="SPMO">SPMO 動能 (進階)</option>
+                      </select>
+                    </label>
+                    <label class="field-label">
+                      何時收割歸隊
+                      <select id="selExitMode">
+                        <option value="prev_peak">回到前高</option>
+                        <option value="peak_plus_10">前高再漲 +10%</option>
+                        <option value="rebound_50">谷底反彈 +50%</option>
+                      </select>
+                    </label>
+                  </div>
+                </div>
+              </details>
             </div>
 
-            <!-- 自動翻譯成報告專業文字 -->
-            <div class="contract-preview">
-              <div style="display:flex;justify-content:space-between;align-items:center;margin-block-end:0.3rem;">
-                <strong>📝 自動生成之報告策略契約條文：</strong>
-                <button type="button" class="btn btn-dark-outline" id="btnCopyContract" style="padding:0.15rem 0.45rem;font-size:0.73rem;">📋 複製策略條文寫入報告</button>
+            <div class="clean-contract">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-block-end:0.2rem;">
+                <strong style="font-size:0.78rem;color:#1e3a8a;">白話策略說明</strong>
+                <button type="button" class="btn" id="btnCopyContract" style="padding:0.12rem 0.45rem;font-size:0.72rem;">📋 複製文字</button>
               </div>
               <div id="contractText"></div>
             </div>
           </div>
         </aside>
 
-        <!-- 右欄：互動大圖表 + 逐年實拿金額 + 排行榜 + 攻擊時間軸 -->
+        <!-- 右欄：清晰圖例互動圖表 ＋ 逐年金額 ＋ 排行榜 ＋ 戰報 -->
         <div>
           <section class="card" aria-labelledby="chartStrategyTitle">
             <div class="card-header">
               <div>
                 <h2 class="card-title" id="chartStrategyTitle">目前聚焦策略</h2>
-                <div style="font-size:0.8rem;color:#64748b;">💡 滑鼠移入圖表可查閱任意月份資產；切換「分數與風險落點」可點擊圓點選取策略（⚡橙點＝發動攻擊，🛡️綠點＝獲利收割）</div>
+                <div style="font-size:0.79rem;color:#64748b;">滑過圖例可高亮單條曲線，點擊可隱藏／顯示；右端直接標示每條線名稱與期末金額。</div>
               </div>
               <div class="seg-group" role="group" aria-label="圖表視角切換">
-                <button type="button" class="seg-btn" data-chart-mode="nav" aria-pressed="true">📈 資產成長曲線</button>
-                <button type="button" class="seg-btn" data-chart-mode="scatter" aria-pressed="false">🎯 分數與風險落點圖</button>
-                <button type="button" class="seg-btn" data-chart-mode="dd" aria-pressed="false">🌊 股災回撤深度</button>
+                <button type="button" class="seg-btn" data-chart-mode="nav" aria-pressed="true">📈 成長曲線</button>
+                <button type="button" class="seg-btn" data-chart-mode="scatter" aria-pressed="false">🎯 分數落點圖</button>
+                <button type="button" class="seg-btn" data-chart-mode="dd" aria-pressed="false">🌊 回撤深度</button>
+              </div>
+            </div>
+
+            <!-- 清楚明顯的互動圖例列 -->
+            <div class="legend-toolbar" id="legendToolbar">
+              <div class="legend-bar" id="chartLegendBar" aria-label="圖表曲線圖例切換"></div>
+              <div style="display:flex;gap:0.3rem;">
+                <button type="button" class="btn" id="btnLegendCompact" style="padding:0.2rem 0.5rem;font-size:0.74rem;">精簡 4 條</button>
+                <button type="button" class="btn" id="btnLegendAll" style="padding:0.2rem 0.5rem;font-size:0.74rem;">顯示全部</button>
               </div>
             </div>
 
@@ -266,27 +289,27 @@
               <div class="chart-tooltip" id="chartTooltip" hidden></div>
             </div>
 
-            <div style="margin-block-top:1rem;">
-              <h3 class="section-subtitle" id="yearlyTitle">💰 逐年資產結算</h3>
+            <div style="margin-block-start:0.95rem;">
+              <h3 class="section-subtitle" id="yearlyTitle">💰 逐年實拿金額</h3>
               <div class="yearly-strip" id="yearlyStrip"></div>
             </div>
           </section>
 
-          <!-- 策略排行榜（點擊列與上方圖表即時連貫） -->
           <section class="card" aria-labelledby="stratTableCaption">
             <div class="card-header">
-              <h2 class="card-title" id="stratTableCaption">🏆 多策略同場對決排行榜（點擊任一列即時連動上方圖表與逐年金額）</h2>
+              <h2 class="card-title" id="stratTableCaption">🏆 策略戰鬥評分排行榜（點任一列即連動圖表）</h2>
+              <span id="tableModeHint" style="font-size:0.78rem;color:#475569;"></span>
             </div>
             <div tabindex="0" role="region" aria-labelledby="stratTableCaption" class="table-wrapper">
               <table class="stackable-table">
                 <thead>
                   <tr>
-                    <th>策略名稱（含基礎配置、學派與神龍戰術）</th>
+                    <th>策略名稱</th>
                     <th>戰鬥評分</th>
-                    <th>期末實拿美金</th>
-                    <th>較純 SPY 差額</th>
+                    <th>期末實拿</th>
+                    <th>較純 SPY</th>
                     <th>年化 CAGR</th>
-                    <th>最大回撤 MDD</th>
+                    <th>最大回撤</th>
                     <th>夏普 / 卡瑪</th>
                     <th>攻擊次數</th>
                     <th>微調</th>
@@ -297,9 +320,8 @@
             </div>
           </section>
 
-          <!-- 逐筆攻擊與收割戰報 -->
           <section class="card" aria-labelledby="tradeSectionTitle">
-            <h2 class="card-title" id="tradeSectionTitle" style="margin-block-end:0.75rem;">⚡ 動態攻擊與收割戰報明細</h2>
+            <h2 class="card-title" id="tradeSectionTitle" style="margin-block-end:0.65rem;">⚡ 動態攻勢交易明細</h2>
             <div class="trade-timeline" id="tradeTimeline"></div>
           </section>
         </div>
@@ -307,19 +329,19 @@
     </main>
 
     <!-- ==========================================
-         檢視 2：🎬 上台 PPT 簡報播放模式（含聚光燈動畫）
+         檢視 2：🎬 上台簡報模式（每頁都有真實數據圖表 ＋ 重點聚光燈）
          ========================================== -->
     <section id="viewPpt" hidden aria-label="上台簡報播放模式">
       <div class="ppt-stage has-spotlight" id="pptStage">
         <div>
           <div class="ppt-topbar">
-            <div style="display:flex;align-items:center;gap:0.85rem;">
+            <div style="display:flex;align-items:center;gap:0.75rem;">
               <span class="brand-badge" id="pptCounter">投影片 1 / 8</span>
               <div class="ppt-progress-dots" id="pptDots"></div>
             </div>
-            <div style="display:flex;flex-wrap:wrap;gap:0.45rem;">
-              <button type="button" class="btn btn-dark-outline" id="btnPptAllLight">💡 切換聚光燈／全部點亮</button>
-              <button type="button" class="btn btn-dark-outline" id="btnPptOpenLab">🧪 將本頁策略載入實驗室現場調校</button>
+            <div style="display:flex;flex-wrap:wrap;gap:0.4rem;">
+              <button type="button" class="btn btn-dark-outline" id="btnPptAllLight">💡 聚光燈 / 全亮</button>
+              <button type="button" class="btn btn-dark-outline" id="btnPptOpenLab">🧪 載入回測室調校</button>
               <button type="button" class="btn btn-dark-outline" id="btnPptFullscreen">⛶ 全螢幕投影</button>
             </div>
           </div>
@@ -327,109 +349,208 @@
           <div class="ppt-slide-kicker" id="pptKicker"></div>
           <h1 class="ppt-slide-title" id="pptTitle"></h1>
 
-          <div id="pptLiveChallenge" class="ppt-live-widget" hidden></div>
-          <div class="ppt-points-grid" id="pptPointsGrid"></div>
+          <div class="ppt-body-grid">
+            <!-- 左側：每頁專屬真實數據圖表 -->
+            <div class="ppt-chart-panel">
+              <div id="pptLiveChallenge" class="ppt-live-widget" hidden></div>
+              <div class="ppt-canvas-wrap">
+                <canvas id="pptChartCanvas" aria-label="簡報數據圖表"></canvas>
+              </div>
+              <div id="pptChartCaption" style="font-size:0.79rem;color:#94a3b8;text-align:center;"></div>
+            </div>
+
+            <!-- 右側：聚焦重點解說卡 -->
+            <div class="ppt-points-stack" id="pptPointsGrid"></div>
+          </div>
         </div>
 
         <div class="ppt-controls">
-          <div style="font-size:0.84rem;color:#94a3b8;">
-            ⌨️ 簡報快捷鍵：按 <strong>空白鍵 (Space)</strong> 或 <strong>方向鍵 →</strong> 依序聚焦下一個重點（Spotlight Highlight）；點擊任一卡片可單獨打光。
+          <div style="font-size:0.82rem;color:#94a3b8;">
+            ⌨️ 快捷鍵：<strong>空白鍵</strong> / <strong>→</strong> 切換下一個重點聚光燈與下一頁；點左側按鈕可現場實測不同跌幅門檻。
           </div>
-          <div style="display:flex;gap:0.55rem;">
-            <button type="button" class="btn btn-dark-outline" id="btnPptPrev">⬅️ 上一步／上一頁</button>
-            <button type="button" class="btn btn-gold" id="btnPptNext">✨ 聚焦下一重點 ／ 下一頁 ➡️</button>
+          <div style="display:flex;gap:0.5rem;">
+            <button type="button" class="btn btn-dark-outline" id="btnPptPrev">⬅️ 上一步</button>
+            <button type="button" class="btn btn-gold" id="btnPptNext">✨ 下一重點 / 下一頁 ➡️</button>
           </div>
         </div>
       </div>
     </section>
 
     <!-- ==========================================
-         檢視 3：📚 支線三：歷史報酬總表 & 學派圖鑑 & 全組別橫掃
+         檢視 3：📊 支線三 — 跑分圖表總覽 ＆ 歷史報酬 Visual Dashboard
          ========================================== -->
-    <section id="viewHistory" hidden aria-label="2000至2026歷史數據與學派圖鑑">
+    <section id="viewHistory" hidden aria-label="跑分總覽與27年歷史視覺化">
+      <!-- 圖 1：當前題目策略綜合跑分排行競賽圖 -->
+      <div class="branch3-grid">
+        <div class="card" style="margin-block-end:0;">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title" id="raceChartTitle">🏁 策略跑分排行榜（第七組）</h2>
+              <div style="font-size:0.79rem;color:#64748b;">點擊長條可直接跳回戰情室查看該策略曲線</div>
+            </div>
+            <div class="seg-group" role="group" aria-label="跑分排序指標">
+              <button type="button" class="seg-btn" data-race-metric="score" aria-pressed="true">評分</button>
+              <button type="button" class="seg-btn" data-race-metric="final" aria-pressed="false">金額</button>
+              <button type="button" class="seg-btn" data-race-metric="cagr" aria-pressed="false">年化</button>
+              <button type="button" class="seg-btn" data-race-metric="mdd" aria-pressed="false">抗跌</button>
+            </div>
+          </div>
+          <div class="canvas-box tall">
+            <canvas id="raceCanvas" aria-label="策略綜合跑分排行榜圖"></canvas>
+          </div>
+        </div>
+
+        <!-- 圖 2：跨 5 大歷史區間分組對比長條圖 -->
+        <div class="card" style="margin-block-end:0;">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">🏆 跨全組別 5 大歷史區間對決圖</h2>
+              <div style="font-size:0.79rem;color:#64748b;">同樣 100 萬美金，在不同題目區間的期末實拿表現（單位：萬美元）</div>
+            </div>
+          </div>
+          <div class="canvas-box tall">
+            <canvas id="allGroupsCanvas" aria-label="跨組別歷史區間對比長條圖"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <!-- 圖 3：2000–2026 單一年度商品報酬競賽圖（告別純數字牆！） -->
       <div class="card">
         <div class="card-header">
           <div>
-            <h2 class="card-title">🧭 九大資產與美股三大因子學派圖鑑（融合您先前的實戰研究體會）</h2>
-            <div style="font-size:0.84rem;color:#475569;">清楚標示市值核心、動能學派（SPMO）、低波學派（SPLV）、科技攻擊箭頭（QQQ）與抗通膨防禦資產的角色定位</div>
+            <h2 class="card-title">📅 2000–2026 歷年商品報酬競賽圖（看懂哪一年誰大賺、誰暴跌！）</h2>
+            <div style="font-size:0.8rem;color:#64748b;">拉動年份滑桿或點選重大危機年份，一秒看懂 2022 為何只有商品/短債/黃金挺住</div>
+          </div>
+          <div class="seg-group" role="group" aria-label="2026截止日口徑">
+            <button type="button" class="seg-btn" data-hist-cutoff="teacher" aria-pressed="true">原表 2026/12/11</button>
+            <button type="button" class="seg-btn" data-hist-cutoff="nov30" aria-pressed="false">題目 2026/11/30</button>
           </div>
         </div>
-        <div class="school-grid" id="schoolGrid"></div>
+        <div style="display:flex;flex-wrap:wrap;align-items:center;gap:0.45rem 0.75rem;margin-block-end:0.7rem;">
+          <div style="display:flex;align-items:center;gap:0.5rem;flex:1;min-inline-size:220px;">
+            <strong style="white-space:nowrap;">年份：</strong>
+            <input type="range" id="rngHistYear" min="2000" max="2026" step="1" value="2022" style="flex:1;accent-color:#1d4ed8;" aria-label="選擇檢視年份">
+            <span id="lblHistYear" style="font-weight:900;font-size:1.05rem;color:#1d4ed8;min-inline-size:48px;">2022</span>
+          </div>
+          <div class="chip-row" style="margin:0;">
+            <button type="button" class="chip" data-yr-preset="2000">2000 泡沫</button>
+            <button type="button" class="chip" data-yr-preset="2008">2008 海嘯</button>
+            <button type="button" class="chip" data-yr-preset="2018">2018 貿易戰</button>
+            <button type="button" class="chip" data-yr-preset="2020">2020 疫情</button>
+            <button type="button" class="chip" data-yr-preset="2022" aria-pressed="true">2022 股債雙殺</button>
+            <button type="button" class="chip" data-yr-preset="2025">2025 關稅/黃金</button>
+            <button type="button" class="chip" data-yr-preset="2026">2026 AI/商品</button>
+          </div>
+        </div>
+        <div class="canvas-box medium">
+          <canvas id="yearRaceCanvas" aria-label="單一年度資產報酬競賽長條圖"></canvas>
+        </div>
+      </div>
+
+      <!-- 圖 4 & 5：27 年百萬成長曲線 ＋ 學派風險報酬氣泡圖 -->
+      <div class="branch3-grid">
+        <div class="card" style="margin-block-end:0;">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">📈 100 萬美金放 27 年（2000–2026）單一資產成長曲線</h2>
+              <div style="font-size:0.79rem;color:#64748b;">依上方「基本版 / 進階版」自動顯示老師 6 標的或加入 QQQ/SPMO/SPLV</div>
+            </div>
+          </div>
+          <div class="canvas-box medium">
+            <canvas id="asset27YrCanvas" aria-label="27年單一資產成長曲線圖"></canvas>
+          </div>
+        </div>
+
+        <div class="card" style="margin-block-end:0;">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">🎯 資產學派風險報酬氣泡圖（2000–2026）</h2>
+              <div style="font-size:0.79rem;color:#64748b;">越靠左上角代表波動越低且年化報酬越高；★為進階學派標的</div>
+            </div>
+          </div>
+          <div class="canvas-box medium">
+            <canvas id="assetSchoolCanvas" aria-label="資產學派風險報酬氣泡圖"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <!-- 原始數據與學派卡片摺疊區（完整保留，不喧賓奪主） -->
+      <div class="card">
+        <details class="raw-data-drawer">
+          <summary>🗂️ 展開檢視：原始 2000–2026（27 年）課堂年度報酬色階明細表（完整保留）</summary>
+          <div tabindex="0" role="region" aria-label="2000至2026完整年度報酬明細表" class="table-wrapper" style="margin-block-start:0.75rem;">
+            <table>
+              <caption>左 6 欄保留課堂原始數據；右 4 欄擴充 0050(USD)、QQQ、SPMO、SPLV。</caption>
+              <thead>
+                <tr>
+                  <th>年份</th>
+                  <th>SPY</th><th>0050(台幣)</th><th>T-Bill</th><th>IEF</th><th>PDBC</th><th>GLD</th>
+                  <th>0050(USD)</th><th>QQQ(科技)</th><th>SPMO(動能)</th><th>SPLV(低波)</th>
+                </tr>
+              </thead>
+              <tbody id="historyTableBody"></tbody>
+            </table>
+          </div>
+        </details>
       </div>
 
       <div class="card">
-        <div class="card-header">
-          <div>
-            <h2 class="card-title" id="allGroupsCaption">🏆 支線二全題庫制霸：第 1 組～第 9 組（四大課堂區間 ＋ 27 年全歷史）橫向總對決</h2>
-            <div style="font-size:0.83rem;color:#475569;">期初皆以 100 萬美金單筆計算；點擊任一策略列可直接跳回戰情室查看細節曲線</div>
-          </div>
-        </div>
-        <div tabindex="0" role="region" aria-labelledby="allGroupsCaption" class="table-wrapper">
-          <table class="stackable-table">
-            <thead id="allGroupsHead"></thead>
-            <tbody id="allGroupsBody"></tbody>
-          </table>
-        </div>
+        <details class="raw-data-drawer">
+          <summary>🧭 展開檢視：各標的學派標籤與先前研究體會卡片</summary>
+          <div class="school-grid" id="schoolGrid" style="margin-block-start:0.75rem;"></div>
+        </details>
       </div>
 
       <div class="card">
-        <div class="card-header">
-          <div>
-            <h2 class="card-title" id="histTableCaption">📊 支線三：2000–2026（27 年）學員／課堂原始財表保留 ＆ 學派擴充年度報酬總表</h2>
-            <div style="font-size:0.83rem;color:#475569;">左 6 欄完整保留課堂提供之年度總結數據；右 4 欄補充 0050(美元真實匯率)、QQQ(科技成長)、SPMO(動能學派)、SPLV(低波學派)</div>
+        <details class="raw-data-drawer">
+          <summary>📋 展開檢視：全組別橫向數字總表</summary>
+          <div tabindex="0" role="region" aria-label="全組別數字總表" class="table-wrapper" style="margin-block-start:0.75rem;">
+            <table class="stackable-table">
+              <thead id="allGroupsHead"></thead>
+              <tbody id="allGroupsBody"></tbody>
+            </table>
           </div>
-          <div class="seg-group" role="group" aria-label="2026年截止日口徑切換">
-            <button type="button" class="seg-btn" data-hist-cutoff="teacher" aria-pressed="true">課堂原表口徑 (2026截至12/11)</button>
-            <button type="button" class="seg-btn" data-hist-cutoff="nov30" aria-pressed="false">左側題目口徑 (2026截至11/30)</button>
-          </div>
-        </div>
-        <div tabindex="0" role="region" aria-labelledby="histTableCaption" class="table-wrapper">
-          <table>
-            <caption>2000–2026 跨資產年度含息總報酬率（單位：%）。綠底為正報酬，紅底為負報酬。</caption>
-            <thead>
-              <tr>
-                <th>年份</th>
-                <th>SPY<br><small>原表美股</small></th>
-                <th>0050<br><small>原表台幣</small></th>
-                <th>1-3月T-Bill<br><small>原表短債</small></th>
-                <th>IEF<br><small>原表中債</small></th>
-                <th>PDBC<br><small>原表商品</small></th>
-                <th>GLD<br><small>原表黃金</small></th>
-                <th>0050 (USD)<br><small>含美元匯差</small></th>
-                <th>QQQ<br><small>科技攻擊箭頭</small></th>
-                <th>SPMO<br><small>動能學派</small></th>
-                <th>SPLV<br><small>低波學派</small></th>
-              </tr>
-            </thead>
-            <tbody id="historyTableBody"></tbody>
-          </table>
-        </div>
+        </details>
       </div>
     </section>
   </div>
 
-  <!-- 原生 Modal Dialog：回測規則與右側財表資料查核明細 -->
+  <!-- 原生 Modal 1：規則與資料查核說明 -->
   <dialog id="ruleDialog" closedby="any" aria-labelledby="ruleDialogTitle">
-    <h1 id="ruleDialogTitle">📖 回測計算準則與課堂財表資料來源查核摘要</h1>
+    <h1 id="ruleDialogTitle">📖 回測規則與課堂財表資料來源查核</h1>
     <div style="font-size:0.9rem;line-height:1.6;color:#1e293b;">
-      <p><strong>1. 右側財表資料來源查核結論：</strong></p>
       <ul>
-        <li><strong>2026 截止日破案</strong>：課堂附表之 2026 列（SPY <code>4.23%</code>、短債 <code>3.49%</code>、IEF <code>-1.05%</code>、GLD <code>-14.01%</code>）經逐日核對，為 <strong>2026-12-11 收盤之年初至今報酬</strong>；而左側題目指定第七組至 <code>2026/11</code>（截至 11/30 SPY 為 <code>+8.32%</code>）。本系統主區間嚴格採用題目指定之月末收盤日，並於支線三完整保留原表供切換對照。</li>
-        <li><strong>掛牌前代理指數解碼</strong>：<code>0050</code>（2003/06 掛牌，已校正 2025/06/18 一拆四分割與歷年除息）於 2000–02 吻合加權價格指數；<code>1-3月T-Bill</code> 於 2008 起 100% 吻合 <code>BIL</code>；<code>IEF</code> 於 2000–02 吻合 <code>VFITX</code>；<code>PDBC</code> 於 2007–14 吻合姊妹基金 <code>DBC</code>；<code>SPMO</code>（動能學派）與 <code>SPLV</code>（低波學派）掛牌前採用 Ken French 因子組合與低波產業反比加權嚴謹回溯。</li>
-      </ul>
-      <p><strong>2. 發動攻擊（神龍擺尾）計算規則：</strong></p>
-      <ul>
-        <li>逐日追蹤監控指數自起算日以來之歷史最高含息淨值（或各自市場前高）。當累積跌幅達設定門檻（如 <code>-28%</code> 或 <code>-38%</code>）時，按設定比例優先從短債 <code>T-Bill</code> ➔ <code>IEF</code> ➔ <code>GLD</code> 割出防禦資金轉買指定攻擊標的，攻擊鎖定期間暫停年底例行再平衡。</li>
-        <li>當監控指數達成收割條件（回到前高 ／ 前高+10% ／ 谷底反彈+50%）時，立即將超額部位獲利了結、恢復原始常態資產配比。</li>
+        <li><strong>2026 截止日破案</strong>：課堂原表 2026 列（SPY <code>4.23%</code>、短債 <code>3.49%</code>、IEF <code>-1.05%</code>、GLD <code>-14.01%</code>）100% 吻合 <strong>2026-12-11 收盤 YTD</strong>；左側題目指定第七組至 <code>2026/11</code>（11/30 SPY 為 <code>+8.32%</code>）。下載之 <code>.md</code> 報告會完整保留原表並同時附上兩種口徑！</li>
+        <li><strong>掛牌前代理來源</strong>：<code>0050</code>（2003/06 掛牌，已校正一拆四分割）2000–02 吻合加權價格指數；<code>T-Bill</code> 2008 起吻合 <code>BIL</code>；<code>IEF</code> 2000–02 吻合 <code>VFITX</code>；<code>PDBC</code> 2007–14 吻合 <code>DBC</code>；進階 <code>SPMO</code>（動能）／<code>SPLV</code>（低波）以 Ken French 因子與低波產業回溯。</li>
+        <li><strong>基本版 vs 進階版</strong>：基本版維持老師提供的 6 大標的，操作最單純；進階版額外開放 <code>QQQ</code>（科技攻擊箭頭）、<code>SPMO</code>（動能學派）、<code>SPLV</code>（低波學派）。</li>
       </ul>
     </div>
-    <form method="dialog" style="text-align:end;margin-block-top:1.1rem;">
-      <button value="close" class="btn btn-primary" autofocus>了解，返回戰情室</button>
+    <form method="dialog" style="text-align:end;margin-block-start:1rem;">
+      <button value="close" class="btn btn-primary" autofocus>了解，關閉</button>
     </form>
+  </dialog>
+
+  <!-- 原生 Modal 2：策略 JSON 即時預覽／複製／下載 -->
+  <dialog id="jsonDialog" closedby="any" aria-labelledby="jsonDialogTitle">
+    <h1 id="jsonDialogTitle">💾 策略設定 JSON 結構預覽（方便交給其他 AI 或存檔）</h1>
+    <p style="font-size:0.84rem;color:#475569;margin-block-start:0;">
+      下方 JSON 包含您目前選中的策略配比、動態攻勢參數、回測成績摘要與白話策略說明，可直接複製貼給其他 AI（如 ChatGPT / Claude / DeepSeek）驗證，或下載成檔案保存。
+    </p>
+    <div class="json-preview-box" id="jsonPreviewBox"></div>
+    <div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:0.5rem;margin-block-start:0.9rem;">
+      <div style="display:flex;gap:0.45rem;">
+        <button type="button" class="btn" id="btnCopyJson">📋 複製 JSON</button>
+        <button type="button" class="btn btn-primary" id="btnDownloadJson">⬇️ 下載 .json 檔</button>
+      </div>
+      <form method="dialog">
+        <button value="close" class="btn" autofocus>關閉</button>
+      </form>
+    </div>
   </dialog>
 
   <script src="data.js"></script>
   <script src="engine.js"></script>
+  <script src="charts.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

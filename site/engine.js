@@ -2,7 +2,9 @@
 (function (global) {
   'use strict';
 
-  const ASSET_KEYS = ['SPY', 'TW0050_USD', 'QQQ', 'SPMO', 'SPLV', 'TBILL', 'IEF', 'GLD', 'PDBC'];
+  const ASSET_KEYS = ['SPY', 'TW0050_USD', 'TBILL', 'IEF', 'GLD', 'PDBC', 'QQQ', 'SPMO', 'SPLV'];
+  const BASIC_ASSET_KEYS = ['SPY', 'TW0050_USD', 'TBILL', 'IEF', 'GLD', 'PDBC'];
+  const ADVANCED_ASSET_KEYS = ['QQQ', 'SPMO', 'SPLV'];
   const DEFENSE_ORDER = ['TBILL', 'IEF', 'GLD', 'PDBC', 'SPLV'];
   const EQUITY_SET = new Set(['SPY', 'TW0050_USD', 'TW0050_TWD', 'QQQ', 'SPMO', 'SPLV']);
 
@@ -547,6 +549,8 @@
     return {
       planId: plan.id,
       name: plan.name,
+      shortName: plan.shortName || plan.name.slice(0, 14),
+      tier: plan.tier || 'basic',
       category: plan.category || '自訂策略',
       color: plan.color || '#0ea5e9',
       dashed: Boolean(plan.dashed),
@@ -582,7 +586,9 @@
     return [
       {
         id: 'p_spy100',
-        name: '策略1：100% 全押 SPY (美股大盤基準)',
+        tier: 'basic',
+        shortName: '全押 SPY',
+        name: '策略1：100% 全押 SPY',
         category: '核心基準',
         color: '#2563eb',
         dashed: false,
@@ -593,7 +599,9 @@
       },
       {
         id: 'p_0050_100',
-        name: '策略2：100% 全押 0050 (台股龍頭基準)',
+        tier: 'basic',
+        shortName: '全押 0050',
+        name: '策略2：100% 全押 0050',
         category: '核心基準',
         color: '#dc2626',
         dashed: true,
@@ -604,7 +612,9 @@
       },
       {
         id: 'p_82_tbill',
-        name: '策略3A：82法則 (80% SPY + 20% 短債 T-Bill)',
+        tier: 'basic',
+        shortName: '82 法則 (短債)',
+        name: '策略3A：82法則（80% SPY + 20% 短債）',
         category: '股債平衡',
         color: '#0284c7',
         dashed: false,
@@ -615,7 +625,9 @@
       },
       {
         id: 'p_73_ief',
-        name: '策略3B：73法則傳統版 (70% SPY + 30% 中長債 IEF)',
+        tier: 'basic',
+        shortName: '73 法則 (中債)',
+        name: '策略3B：73法則傳統版（70% SPY + 30% IEF）',
         category: '股債平衡',
         color: '#94a3b8',
         dashed: true,
@@ -626,7 +638,9 @@
       },
       {
         id: 'p_73_tbill',
-        name: '策略3C：73法則抗升息版 (70% SPY + 30% 短債)',
+        tier: 'basic',
+        shortName: '73 法則 (短債)',
+        name: '策略3C：73法則抗升息（70% SPY + 30% 短債）',
         category: '股債平衡',
         color: '#475569',
         dashed: false,
@@ -637,7 +651,9 @@
       },
       {
         id: 'p_55_tbill',
-        name: '策略3D：55法則極低波 (50% SPY + 50% 短債)',
+        tier: 'basic',
+        shortName: '55 法則 (短債)',
+        name: '策略3D：55法則穩健版（50% SPY + 50% 短債）',
         category: '股債平衡',
         color: '#64748b',
         dashed: true,
@@ -648,8 +664,10 @@
       },
       {
         id: 'p_s4_drg38',
-        name: '策略4 + 書上神龍 (-38%單看SPY：驗證2020-26踏空)',
-        category: '策略4與神龍挑戰',
+        tier: 'basic',
+        shortName: '策略4 (-38%未動)',
+        name: '策略4 ＋ 跌38%單看SPY（驗證踏空）',
+        category: '策略4與動態攻勢',
         color: '#6b7280',
         dashed: true,
         rebalance: 'YE',
@@ -659,8 +677,10 @@
       },
       {
         id: 'p_s4_dual30',
-        name: '策略4 + 改良雙引擎神龍 (跌30%誰跌買誰/回前高割回)',
-        category: '策略4與神龍挑戰',
+        tier: 'basic',
+        shortName: '策略4 (雙引擎-30%)',
+        name: '策略4 ＋ 雙引擎攻勢（跌30%誰跌買誰）',
+        category: '策略4與動態攻勢',
         color: '#059669',
         dashed: false,
         rebalance: 'YE',
@@ -670,7 +690,9 @@
       },
       {
         id: 'p_gold_king',
-        name: '★全能王牌：股60(台美)+短債20+黃金20 + 雙神龍(-28%)',
+        tier: 'basic',
+        shortName: '黃金王牌 (-28%)',
+        name: '★黃金王牌：股60(台美)+短債20+金20 + 雙引擎(-28%)',
         category: '黃金與超額王牌',
         color: '#d97706',
         dashed: false,
@@ -680,30 +702,10 @@
         attack: { enabled: true, signalMode: 'dual', dropPct: 28, cutDefensePct: 100, buyTarget: 'pro_rata', exitMode: 'prev_peak' }
       },
       {
-        id: 'p_mom_qqq_attack',
-        name: '★動能學派王牌：40%SPMO+30%0050+15%短債+15%金 (跌28%攻QQQ)',
-        category: '學派延伸(動能/科技)',
-        color: '#7c3aed',
-        dashed: false,
-        rebalance: 'YE',
-        mode: 'lump',
-        weights: { SPMO: 40, TW0050_USD: 30, TBILL: 15, GLD: 15 },
-        attack: { enabled: true, signalMode: 'spy', dropPct: 28, cutDefensePct: 100, buyTarget: 'QQQ', exitMode: 'prev_peak' }
-      },
-      {
-        id: 'p_lowvol_compare',
-        name: '學派對照：低波雙債 (40%SPY + 40%SPLV + 10%短債 + 10%IEF)',
-        category: '學派延伸(低波對照)',
-        color: '#0d9488',
-        dashed: true,
-        rebalance: 'YE',
-        mode: 'lump',
-        weights: { SPY: 40, SPLV: 40, TBILL: 10, IEF: 10 },
-        attack: { enabled: false, signalMode: 'spy', dropPct: 30, cutDefensePct: 100, buyTarget: 'pro_rata', exitMode: 'prev_peak' }
-      },
-      {
         id: 'p_cash_dca_smart',
-        name: '支線：保留30%高現金(短債生息) + 定期定額 + 股災3.5倍扣款',
+        tier: 'basic',
+        shortName: '高現金 30% + DCA',
+        name: '支線：30%短債現金 + 定期定額 + 股災加速',
         category: '高現金定期定額',
         color: '#0891b2',
         dashed: false,
@@ -713,8 +715,60 @@
         dcaDipBoost: true,
         weights: { SPY: 35, TW0050_USD: 35, TBILL: 30 },
         attack: { enabled: false, signalMode: 'spy', dropPct: 30, cutDefensePct: 100, buyTarget: 'pro_rata', exitMode: 'prev_peak' }
+      },
+      {
+        id: 'p_mom_qqq_attack',
+        tier: 'advanced',
+        shortName: '動能王牌→攻QQQ',
+        name: '★進階動能王牌：SPMO40+0050 30+短債15+金15 (跌28%攻QQQ)',
+        category: '進階學派（動能/科技）',
+        color: '#7c3aed',
+        dashed: false,
+        rebalance: 'YE',
+        mode: 'lump',
+        weights: { SPMO: 40, TW0050_USD: 30, TBILL: 15, GLD: 15 },
+        attack: { enabled: true, signalMode: 'spy', dropPct: 28, cutDefensePct: 100, buyTarget: 'QQQ', exitMode: 'prev_peak' }
+      },
+      {
+        id: 'p_lowvol_compare',
+        tier: 'advanced',
+        shortName: '低波對照 (SPLV)',
+        name: '進階低波對照：SPY40 + SPLV40 + 短債10 + IEF10',
+        category: '進階學派（低波對照）',
+        color: '#0d9488',
+        dashed: true,
+        rebalance: 'YE',
+        mode: 'lump',
+        weights: { SPY: 40, SPLV: 40, TBILL: 10, IEF: 10 },
+        attack: { enabled: false, signalMode: 'spy', dropPct: 30, cutDefensePct: 100, buyTarget: 'pro_rata', exitMode: 'prev_peak' }
       }
     ];
+  }
+
+  function buildAttackStepsSummary(plan) {
+    if (plan.mode === 'cash_dca') {
+      const cashW = Number(plan.weights?.TBILL || 30);
+      return {
+        step1: `保留 ${cashW}% 短債生息`,
+        step2: `其餘分 ${plan.dcaMonths || 36} 月投入`,
+        step3: plan.dcaDipBoost ? '跌 20% 加速 3.5 倍' : '穩定紀律扣款'
+      };
+    }
+    if (!plan.attack?.enabled) {
+      return {
+        step1: '不啟動抄底',
+        step2: '維持原本配置',
+        step3: plan.rebalance === 'NONE' ? '買進持有' : (plan.rebalance === 'QE' ? '每季底再平衡' : '每年底再平衡')
+      };
+    }
+    const atk = plan.attack;
+    const tgtShort = { pro_rata: '原股', SPY: 'SPY', TW0050_USD: '0050', QQQ: 'QQQ', SPMO: 'SPMO' }[atk.buyTarget] || '原股';
+    const exitShort = { prev_peak: '回前高割回', peak_plus_10: '創高+10%割回', rebound_50: '反彈50%割回' }[atk.exitMode] || '回前高割回';
+    return {
+      step1: `${atk.signalMode === 'dual' ? '台或美' : 'SPY'} 跌 -${atk.dropPct}%`,
+      step2: `割 ${atk.cutDefensePct}% 防禦買 ${tgtShort}`,
+      step3: exitShort
+    };
   }
 
   /**
@@ -757,10 +811,13 @@
 
   global.Course102Engine = {
     ASSET_KEYS,
+    BASIC_ASSET_KEYS,
+    ADVANCED_ASSET_KEYS,
     DEFENSE_ORDER,
     EQUITY_SET,
     runBacktest,
     getDefaultPlans,
+    buildAttackStepsSummary,
     describeStrategyRule
   };
 })(typeof window !== 'undefined' ? window : globalThis);

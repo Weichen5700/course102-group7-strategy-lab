@@ -11,19 +11,32 @@ def main():
     css = (SITE_DIR / "styles.css").read_text(encoding="utf-8")
     data_js = (SITE_DIR / "data.js").read_text(encoding="utf-8")
     engine_js = (SITE_DIR / "engine.js").read_text(encoding="utf-8")
+    charts_js = (SITE_DIR / "charts.js").read_text(encoding="utf-8")
     app_js = (SITE_DIR / "app.js").read_text(encoding="utf-8")
 
-    # 1. Cross-check all $('id') references in app.js against index.html static + dynamic IDs
+    # 1. Cross-check all $('id') references in app.js against index.html static IDs
     referenced_ids = set(re.findall(r"\$\('([a-zA-Z0-9_]+)'\)", app_js))
     html_ids = set(re.findall(r'id="([a-zA-Z0-9_]+)"', html))
     missing = referenced_ids - html_ids
     assert not missing, f"Missing DOM IDs in index.html: {missing}"
     print(f"[PASS] All {len(referenced_ids)} static DOM IDs referenced in app.js exist in index.html!")
 
-    # 2. Bundle single-file portable HTML for classroom presentation
+    # 2. Generate root index.html for GitHub Pages (referencing site/*)
+    root_html = (
+        html.replace('href="styles.css"', 'href="site/styles.css"')
+        .replace('src="data.js"', 'src="site/data.js"')
+        .replace('src="engine.js"', 'src="site/engine.js"')
+        .replace('src="charts.js"', 'src="site/charts.js"')
+        .replace('src="app.js"', 'src="site/app.js"')
+    )
+    (GOOGLE_DIR / "index.html").write_text(root_html, encoding="utf-8")
+    print("[PASS] Synced root index.html for GitHub Pages.")
+
+    # 3. Bundle single-file portable HTML for classroom offline presentation
     bundled = html.replace('<link rel="stylesheet" href="styles.css">', f"<style>\n{css}\n</style>")
     bundled = bundled.replace('<script src="data.js"></script>', f"<script>\n{data_js}\n</script>")
     bundled = bundled.replace('<script src="engine.js"></script>', f"<script>\n{engine_js}\n</script>")
+    bundled = bundled.replace('<script src="charts.js"></script>', f"<script>\n{charts_js}\n</script>")
     bundled = bundled.replace('<script src="app.js"></script>', f"<script>\n{app_js}\n</script>")
 
     out_single = GOOGLE_DIR / "102課程_全組PK戰情與簡報系統_單檔離線版.html"
