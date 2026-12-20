@@ -1,0 +1,619 @@
+// 102 課程 — 進階 2 獨立專區：人生階段實戰版（年輕衝刺 vs 年老守成 40% 短債）
+// 完全獨立運作，不干擾「基本版」與「進階版」既有策略與數字。
+(function () {
+  'use strict';
+
+  const DATA = window.COURSE102_DATA;
+  const EXTRA = window.COURSE102_EXTRA || {};
+  const FONT = '"Microsoft JhengHei", "PingFang TC", "Noto Sans TC", system-ui, sans-serif';
+
+  const state = {
+    scenarioId: 'g89_2015_2026', // 預設 2015–2026（涵蓋 SPLV/QQQ 實盤期 + 2020/2022/2026）
+    initialCapital: 1000000,
+    annualAdd: 150000, // 每年 15 萬美元 = 每月 12,500 定期定額
+    goldPct: 8,        // 黃金比例：5% / 8% / 10%
+    youngQqqPct: 15,   // 年輕版 QQQ 底倉：0% / 15% / 20%
+    buyTarget: 'mix_qqq_spy', // 'mix_qqq_spy' | 'QQQ' | 'SPY'
+    overheatBrake: true,      // SPY 當年漲 >= 20% 時新錢先留短債現金
+    skipFastRebound: true,    // 快速反彈 >= +15% 時觀望不動
+    splvSupport: true,        // SPLV 當年未跌滿 20% 時支援 10%
+    chartMode: 'nav',         // 'nav' | 'dd'
+    hiddenIds: new Set(),
+    selectedId: 'life_young_dyn',
+    results: []
+  };
+
+  const $ = (id) => document.getElementById(id);
+  const fmtUsd = (n) => '$' + Math.round(n).toLocaleString('en-US');
+  const fmtWan = (n) => '$' + (n / 10000).toFixed(1) + '萬';
+  const fmtPct = (n) => (n > 0 ? '+' : '') + Number(n).toFixed(2) + '%';
+
+  function getSeries(key) {
+    if (key === 'SHY') return EXTRA.SHY || DATA.series.TBILL;
+    return DATA.series[key];
+  }
+
+  function calcXirr(cashflows) {
+    if (cashflows.length < 2) return 0;
+    const t0 = Date.parse(cashflows[0].date);
+    const yrs = cashflows.map(c => (Date.parse(c.date) - t0) / (86400000 * 365.2425));
+    let r = 0.1;
+    for (let it = 0; it < 80; it++) {
+      let f = 0, df = 0;
+      for (let k = 0; k < cashflows.length; k++) {
+        const denom = Math.pow(1 + r, yrs[k]);
+        if (!Number.isFinite(denom) || denom === 0) return 0;
+        f += cashflows[k].amt / denom;
+        df += -yrs[k] * cashflows[k].amt / (denom * (1 + r));
+      }
+      if (Math.abs(f) < 1e-2) break;
+      if (Math.abs(df) < 1e-9) break;
+      const next = r - f / df;
+      if (!Number.isFinite(next) || next <= -0.95 || next > 5) break;
+      r = next;
+    }
+    return r * 100;
+  }
+
+  function buildPlans() {
+    const g = state.goldPct;
+    const yQqq = state.youngQqqPct;
+    const ySplv = Math.max(0, 40 - g - yQqq); // 黃金 5~10% + QQQ + SPLV = 40%
+    const oBond = Math.max(0, 40 - g);       // 年老守成：短債 + 黃金 = 40%
+
+    return [
+      {
+        id: 'life_young_dyn',
+        shortName: '年輕衝刺(動態)',
+        name: `年輕衝刺版（股60/QQQ${yQqq}/SPLV${ySplv}/金${g} · 動態實戰）`,
+        color: '#ea580c',
+        dashed: false,
+        kind: 'dynamic',
+        bondKey: 'TBILL', // 過熱停泊短債現金
+        weights: { SPY: 30, TW0050_USD: 30, QQQ: yQqq, SPLV: ySplv, GLD: g, TBILL: 0, SHY: 0 },
+        summary: `平時定期定額 SPY 30%＋0050 30%＋QQQ ${yQqq}%＋SPLV ${ySplv}%＋黃金 ${g}%；SPY -38% 或 0050 -30% 時分 6 份階梯抄底`
+      },
+      {
+        id: 'life_young_static',
+        shortName: '年輕衝刺(靜態)',
+        name: `年輕衝刺靜態對照（股60/QQQ${yQqq}/SPLV${ySplv}/金${g}）`,
+        color: '#64748b',
+        dashed: true,
+        kind: 'static',
+        bondKey: 'TBILL',
+        weights: { SPY: 30, TW0050_USD: 30, QQQ: yQqq, SPLV: ySplv, GLD: g, TBILL: 0, SHY: 0 },
+        summary: `同樣年輕比例，無過熱煞車、無股災抄底，僅每月定期定額＋每年底再平衡`
+      },
+      {
+        id: 'life_senior_shy',
+        shortName: '年老40%(SHY 1-3年)',
+        name: `年老守成版（股60/SHY 1-3年債${oBond}/金${g} · 動態）`,
+        color: '#059669',
+        dashed: false,
+        kind: 'dynamic',
+        bondKey: 'SHY',
+        weights: { SPY: 30, TW0050_USD: 30, QQQ: 0, SPLV: 0, GLD: g, TBILL: 0, SHY: oBond },
+        summary: `防禦拉高至 40%（SHY 1-3 年公債 ${oBond}%＋黃金 ${g}%）；股災時先動短債再動黃金分批抄底`
+      },
+      {
+        id: 'life_senior_bil',
+        shortName: '年老40%(BIL 1-3月)',
+        name: `年老守成版（股60/BIL 1-3月債${oBond}/金${g} · 動態）`,
+        color: '#0891b2',
+        dashed: true,
+        kind: 'dynamic',
+        bondKey: 'TBILL',
+        weights: { SPY: 30, TW0050_USD: 30, QQQ: 0, SPLV: 0, GLD: g, TBILL: oBond, SHY: 0 },
+        summary: `防禦拉高至 40%（1-3 月短債 ${oBond}%＋黃金 ${g}%）；比較升息年 1-3 月國庫券 vs 1-3 年公債差異`
+      },
+      {
+        id: 'life_bench_spy',
+        shortName: '全押 SPY',
+        name: '基準線：100% 全押 SPY（定期定額）',
+        color: '#2563eb',
+        dashed: false,
+        kind: 'static',
+        bondKey: 'TBILL',
+        weights: { SPY: 100, TW0050_USD: 0, QQQ: 0, SPLV: 0, GLD: 0, TBILL: 0, SHY: 0 },
+        summary: '初始本金與每月定期定額全數買進 SPY'
+      },
+      {
+        id: 'life_bench_0050',
+        shortName: '全押 0050',
+        name: '基準線：100% 全押 0050 美元含匯差（定期定額）',
+        color: '#dc2626',
+        dashed: true,
+        kind: 'static',
+        bondKey: 'TBILL',
+        weights: { SPY: 0, TW0050_USD: 100, QQQ: 0, SPLV: 0, GLD: 0, TBILL: 0, SHY: 0 },
+        summary: '初始本金與每月定期定額全數買進 0050（換算美元計價）'
+      }
+    ];
+  }
+
+  function simulatePlan(sc, plan) {
+    const sIdx = sc.startIdx;
+    const eIdx = sc.endIdx;
+    const len = eIdx - sIdx + 1;
+    const dates = DATA.dates;
+    const keys = ['SPY', 'TW0050_USD', 'QQQ', 'SPLV', 'GLD', 'TBILL', 'SHY'];
+    const S = keys.map(getSeries);
+    const kIdx = Object.fromEntries(keys.map((k, idx) => [k, idx]));
+    const baseW = keys.map(k => (plan.weights[k] || 0) / 100);
+    const parkIdx = kIdx[plan.bondKey === 'SHY' ? 'SHY' : 'TBILL'];
+    const isDyn = plan.kind === 'dynamic';
+
+    const initCap = state.initialCapital;
+    const monthlyAdd = state.annualAdd / 12;
+    let h = baseW.map(w => w * initCap);
+    let totalInvested = initCap;
+    const cfs = [{ date: dates[sIdx], amt: -initCap }];
+    const unitNav = new Float64Array(len);
+    const navArr = new Float64Array(len);
+    const ddArr = new Float64Array(len);
+    unitNav[0] = 1.0;
+    navArr[0] = initCap;
+    ddArr[0] = 0;
+
+    let spyYrStart = S[0][sIdx];
+    let splvYrPeak = S[kIdx.SPLV][sIdx];
+    let splvYrMaxDd = 0;
+    let prevYr = dates[sIdx].slice(0, 4);
+    let prevMo = dates[sIdx].slice(0, 7);
+
+    let spyPeak = S[0][sIdx];
+    let twPeak = S[1][sIdx];
+    let atkActive = false;
+    let cycleSpyPeak = 0;
+    let cycleRefArr = S[0];
+    let cycleRefLow = 0;
+    let cycleRefLast = 0;
+    let unitsDone = 0;
+    let lastAtkIdx = -999;
+    let splvBudget = 0;
+    let cashHoldMonths = 0;
+    let attackCount = 0;
+    const logs = [];
+    // 抄底部位標記（用於收割時不誤動底倉與清楚統計）
+    const extraTargetBuy = [0, 0, 0, 0, 0, 0, 0];
+
+    const totalVal = () => {
+      let t = 0;
+      for (let j = 0; j < h.length; j++) t += h[j];
+      return t;
+    };
+    const buyIntoTarget = (amt) => {
+      if (state.buyTarget === 'QQQ') { h[kIdx.QQQ] += amt; extraTargetBuy[kIdx.QQQ] += amt; return 'QQQ'; }
+      if (state.buyTarget === 'SPY') { h[kIdx.SPY] += amt; extraTargetBuy[kIdx.SPY] += amt; return 'SPY'; }
+      h[kIdx.QQQ] += amt * 0.5;
+      h[kIdx.SPY] += amt * 0.5;
+      extraTargetBuy[kIdx.QQQ] += amt * 0.5;
+      extraTargetBuy[kIdx.SPY] += amt * 0.5;
+      return '50% QQQ＋50% SPY';
+    };
+    const sellDefenseOrder = (want) => {
+      let rem = want, sold = 0;
+      // 優先順序：短債（TBILL/SHY 停泊現金或底倉） → 黃金 GLD → 有條件支援之 SPLV
+      for (const dk of [parkIdx, kIdx.TBILL, kIdx.SHY]) {
+        if (rem <= 0) break;
+        const take = Math.min(h[dk], rem);
+        if (take > 0) { h[dk] -= take; rem -= take; sold += take; }
+      }
+      if (rem > 0) {
+        const takeG = Math.min(h[kIdx.GLD], rem);
+        if (takeG > 0) { h[kIdx.GLD] -= takeG; rem -= takeG; sold += takeG; }
+      }
+      if (rem > 0 && splvBudget > 0) {
+        const takeS = Math.min(h[kIdx.SPLV], splvBudget, rem);
+        if (takeS > 0) { h[kIdx.SPLV] -= takeS; splvBudget -= takeS; rem -= takeS; sold += takeS; }
+      }
+      return sold;
+    };
+    const getRemainingDefense = () => {
+      return h[kIdx.TBILL] + h[kIdx.SHY] + h[kIdx.GLD] + splvBudget;
+    };
+    const rebalBase = () => {
+      const tot = totalVal();
+      const keepPark = (isDyn && !atkActive && state.overheatBrake && baseW[parkIdx] === 0) ? h[parkIdx] : 0;
+      const invTot = tot - keepPark;
+      for (let j = 0; j < keys.length; j++) h[j] = baseW[j] * invTot;
+      if (keepPark > 0) h[parkIdx] = keepPark;
+    };
+
+    for (let step = 1; step < len; step++) {
+      const i = sIdx + step;
+      const dStr = dates[i];
+      const yr = dStr.slice(0, 4);
+      const mo = dStr.slice(0, 7);
+
+      const prevTot = totalVal();
+      for (let j = 0; j < keys.length; j++) h[j] *= S[j][i] / S[j][i - 1];
+      const organicTot = totalVal();
+      unitNav[step] = unitNav[step - 1] * (prevTot > 0 ? organicTot / prevTot : 1);
+
+      if (yr !== prevYr) {
+        spyYrStart = S[0][i - 1];
+        splvYrPeak = S[kIdx.SPLV][i - 1];
+        splvYrMaxDd = 0;
+        prevYr = yr;
+      }
+      if (S[kIdx.SPLV][i] > splvYrPeak) splvYrPeak = S[kIdx.SPLV][i];
+      splvYrMaxDd = Math.min(splvYrMaxDd, S[kIdx.SPLV][i] / splvYrPeak - 1);
+
+      // 每月定期定額追加
+      if (mo !== prevMo && monthlyAdd > 0) {
+        prevMo = mo;
+        totalInvested += monthlyAdd;
+        cfs.push({ date: dStr, amt: -monthlyAdd });
+        if (isDyn && atkActive) {
+          buyIntoTarget(monthlyAdd);
+        } else if (isDyn && state.overheatBrake && (S[0][i] / spyYrStart - 1) >= 0.20) {
+          h[parkIdx] += monthlyAdd;
+          cashHoldMonths++;
+        } else {
+          for (let j = 0; j < keys.length; j++) h[j] += baseW[j] * monthlyAdd;
+        }
+      }
+
+      // 動態雙門檻（SPY -38% / 0050 -30%）＋ 6 份階梯觀察
+      if (isDyn) {
+        const spy = S[0][i];
+        const tw = S[1][i];
+        if (!atkActive) {
+          if (spy > spyPeak) spyPeak = spy;
+          if (tw > twPeak) twPeak = tw;
+          const ddSpy = spy / spyPeak - 1;
+          const ddTw = tw / twPeak - 1;
+          if (ddSpy <= -0.38 || ddTw <= -0.30) {
+            atkActive = true;
+            cycleSpyPeak = spyPeak;
+            const bySpy = ddSpy <= -0.38;
+            cycleRefArr = bySpy ? S[0] : S[1];
+            cycleRefLow = cycleRefArr[i];
+            cycleRefLast = cycleRefArr[i];
+            lastAtkIdx = i;
+            unitsDone = 0;
+            const totNow = totalVal();
+            const splvEligible = state.splvSupport && baseW[kIdx.SPLV] > 0 && splvYrMaxDd > -0.20;
+            splvBudget = splvEligible ? Math.min(h[kIdx.SPLV], totNow * 0.10) : 0;
+            const availAll = getRemainingDefense();
+            const sold = sellDefenseOrder(availAll / 3);
+            if (sold > 10) {
+              const tgtTxt = buyIntoTarget(sold);
+              unitsDone = 2;
+              attackCount++;
+              const trigTxt = bySpy ? `美股 SPY 跌 ${(ddSpy * 100).toFixed(1)}%` : `台股 0050 跌 ${(ddTw * 100).toFixed(1)}%`;
+              const splvNote = baseW[kIdx.SPLV] > 0
+                ? (splvEligible ? '（SPLV 年內未跌滿 20%，解鎖支援 10%）' : '（SPLV 年內已大跌 ≥20%，鎖住不動）')
+                : '';
+              logs.push({
+                date: dStr,
+                type: 'attack',
+                title: `[首槍 1/3] ${trigTxt}`,
+                detail: `動用 ${fmtUsd(sold)} 買進 ${tgtTxt}${splvNote}`,
+                portfolioUsd: Math.round(totalVal())
+              });
+            }
+          }
+        } else {
+          const refVal = cycleRefArr[i];
+          if (refVal < cycleRefLow) cycleRefLow = refVal;
+          if (spy >= cycleSpyPeak * (1 - 1e-9)) {
+            const totNow = totalVal();
+            for (let j = 0; j < keys.length; j++) h[j] = baseW[j] * totNow;
+            logs.push({
+              date: dStr,
+              type: 'harvest',
+              title: `美股 SPY 重返前高 · 收割歸隊（共打 ${unitsDone}/6）`,
+              detail: `全數部位依目標比例切回防守陣型，重新累積防禦資金`,
+              portfolioUsd: Math.round(totNow)
+            });
+            atkActive = false;
+            splvBudget = 0;
+            spyPeak = spy;
+            twPeak = tw;
+          } else if (unitsDone < 6 && (i - lastAtkIdx) >= 21) {
+            const dropFromLast = refVal / cycleRefLast - 1;
+            const reb = refVal / cycleRefLow - 1;
+            if (state.skipFastRebound && reb >= 0.15) {
+              lastAtkIdx = i;
+              logs.push({
+                date: dStr,
+                type: 'hold',
+                title: `快速反彈 +${(reb * 100).toFixed(1)}% · 觀望不動`,
+                detail: `避免追高，保留剩餘子彈（目前 ${unitsDone}/6 份）`,
+                portfolioUsd: Math.round(totalVal())
+              });
+            } else {
+              const remUnits = 6 - unitsDone;
+              const addU = dropFromLast <= -0.10 ? Math.min(2, remUnits) : 1;
+              const sold = sellDefenseOrder(getRemainingDefense() * (addU / remUnits));
+              if (sold > 10) {
+                const tgtTxt = buyIntoTarget(sold);
+                unitsDone += addU;
+                cycleRefLast = refVal;
+                lastAtkIdx = i;
+                attackCount++;
+                logs.push({
+                  date: dStr,
+                  type: 'attack',
+                  title: `[${addU === 2 ? '再跌≥10% 加打 1/3' : '橫盤慢打 1/6'}] 累計 ${unitsDone}/6`,
+                  detail: `動用 ${fmtUsd(sold)} 買進 ${tgtTxt}`,
+                  portfolioUsd: Math.round(totalVal())
+                });
+              }
+            }
+          }
+        }
+      }
+
+      if (!atkActive && i < eIdx && yr !== dates[i + 1].slice(0, 4)) {
+        rebalBase();
+      }
+      navArr[step] = totalVal();
+    }
+
+    // MDD（依剔除入金後之時間加權單位淨值）
+    let peakU = 1.0, mdd = 0, troughIdx = sIdx;
+    for (let step = 1; step < len; step++) {
+      if (unitNav[step] >= peakU) peakU = unitNav[step];
+      const d = unitNav[step] / peakU - 1;
+      ddArr[step] = d;
+      if (d < mdd) { mdd = d; troughIdx = sIdx + step; }
+    }
+
+    const finalUsd = Math.round(navArr[len - 1]);
+    cfs.push({ date: dates[eIdx], amt: finalUsd });
+    const xirrPct = calcXirr(cfs);
+    const yrs = Math.max(0.1, (Date.parse(dates[eIdx]) - Date.parse(dates[sIdx])) / (86400000 * 365.2425));
+    const twrrCagr = (Math.pow(unitNav[len - 1], 1 / yrs) - 1) * 100;
+
+    // 月底採樣繪圖
+    const sampleIdx = [0];
+    for (let step = 1; step < len - 1; step++) {
+      const i = sIdx + step;
+      if (dates[i].slice(0, 7) !== dates[i + 1].slice(0, 7)) sampleIdx.push(step);
+    }
+    if (sampleIdx[sampleIdx.length - 1] !== len - 1) sampleIdx.push(len - 1);
+
+    return {
+      planId: plan.id,
+      shortName: plan.shortName,
+      name: plan.name,
+      summary: plan.summary,
+      color: plan.color,
+      dashed: plan.dashed,
+      totalInvested: Math.round(totalInvested),
+      finalUsd,
+      netProfitUsd: Math.round(finalUsd - totalInvested),
+      xirrPct: Number(xirrPct.toFixed(2)),
+      twrrCagrPct: Number(twrrCagr.toFixed(2)),
+      mddPct: Number((mdd * 100).toFixed(2)),
+      mddDate: dates[troughIdx],
+      cashHoldMonths,
+      attackCount,
+      logs,
+      chartDates: sampleIdx.map(st => dates[sIdx + st]),
+      chartNav: sampleIdx.map(st => Math.round(navArr[st])),
+      chartDd: sampleIdx.map(st => Number((ddArr[st] * 100).toFixed(2)))
+    };
+  }
+
+  function drawChart() {
+    const canvas = $('lifeCanvas');
+    if (!canvas || !state.results.length) return;
+    const parent = canvas.parentElement;
+    const dpr = Math.max(1, window.devicePixelRatio || 1);
+    const W = Math.max(300, parent.clientWidth || 760);
+    const H = 370;
+    canvas.width = Math.round(W * dpr);
+    canvas.height = Math.round(H * dpr);
+    canvas.style.width = W + 'px';
+    canvas.style.height = H + 'px';
+    const ctx = canvas.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, W, H);
+
+    const visible = state.results.filter(r => !state.hiddenIds.has(r.planId));
+    if (!visible.length) return;
+    const isNav = state.chartMode === 'nav';
+    const padL = 70, padR = 178, padT = 22, padB = 34;
+    const pw = W - padL - padR, ph = H - padT - padB;
+    const n = visible[0].chartDates.length;
+
+    let vMin = isNav ? Infinity : -5;
+    let vMax = isNav ? -Infinity : 0;
+    for (const r of visible) {
+      const arr = isNav ? r.chartNav : r.chartDd;
+      for (const v of arr) {
+        if (v < vMin) vMin = v;
+        if (v > vMax) vMax = v;
+      }
+    }
+    if (isNav) {
+      vMin = Math.max(0, vMin * 0.92);
+      vMax = vMax * 1.08;
+    } else {
+      vMin = Math.floor(vMin / 10) * 10 - 2;
+      vMax = 2;
+    }
+    const span = Math.max(1, vMax - vMin);
+    const xOf = (idx) => padL + (idx / Math.max(1, n - 1)) * pw;
+    const yOf = (val) => padT + ph - ((val - vMin) / span) * ph;
+
+    // 網格
+    ctx.strokeStyle = '#e2e8f0';
+    ctx.fillStyle = '#64748b';
+    ctx.font = `11px ${FONT}`;
+    for (let k = 0; k <= 4; k++) {
+      const yv = vMin + (span * k) / 4;
+      const yp = yOf(yv);
+      ctx.beginPath(); ctx.moveTo(padL, yp); ctx.lineTo(padL + pw, yp); ctx.stroke();
+      ctx.textAlign = 'right';
+      ctx.fillText(isNav ? fmtWan(yv) : `${yv.toFixed(0)}%`, padL - 8, yp + 4);
+    }
+    const stepX = Math.max(1, Math.floor(n / 7));
+    ctx.textAlign = 'center';
+    for (let idx = 0; idx < n; idx += stepX) {
+      ctx.fillText(visible[0].chartDates[idx].slice(0, 4), xOf(idx), padT + ph + 20);
+    }
+
+    // 曲線
+    const endLabels = [];
+    for (const r of visible) {
+      const arr = isNav ? r.chartNav : r.chartDd;
+      const isFocus = r.planId === state.selectedId;
+      ctx.save();
+      ctx.strokeStyle = r.color;
+      ctx.lineWidth = isFocus ? 3.2 : 2.0;
+      ctx.globalAlpha = isFocus ? 1 : 0.78;
+      if (r.dashed) ctx.setLineDash([6, 4]);
+      ctx.beginPath();
+      for (let i = 0; i < n; i++) {
+        const xp = xOf(i), yp = yOf(arr[i]);
+        if (i === 0) ctx.moveTo(xp, yp); else ctx.lineTo(xp, yp);
+      }
+      ctx.stroke();
+      ctx.setLineDash([]);
+      const lastY = yOf(arr[n - 1]);
+      ctx.fillStyle = r.color;
+      ctx.beginPath(); ctx.arc(xOf(n - 1), lastY, isFocus ? 5 : 3.5, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+      endLabels.push({ r, rawY: lastY, y: lastY, text: `${r.shortName} ${isNav ? fmtWan(r.finalUsd) : r.mddPct.toFixed(1) + '%'}` });
+    }
+
+    // 右端防重疊直接標示
+    endLabels.sort((a, b) => a.rawY - b.rawY);
+    const minGap = 17;
+    for (let i = 1; i < endLabels.length; i++) {
+      if (endLabels[i].y - endLabels[i - 1].y < minGap) endLabels[i].y = endLabels[i - 1].y + minGap;
+    }
+    const maxY = H - 14;
+    if (endLabels.length && endLabels[endLabels.length - 1].y > maxY) {
+      endLabels[endLabels.length - 1].y = maxY;
+      for (let i = endLabels.length - 2; i >= 0; i--) {
+        if (endLabels[i + 1].y - endLabels[i].y < minGap) endLabels[i].y = endLabels[i + 1].y - minGap;
+      }
+    }
+    for (const lbl of endLabels) {
+      const isFocus = lbl.r.planId === state.selectedId;
+      ctx.save();
+      ctx.font = `${isFocus ? 'bold ' : ''}11px ${FONT}`;
+      ctx.textAlign = 'left';
+      const lx = padL + pw + 8;
+      if (isFocus) {
+        const tw = ctx.measureText(lbl.text).width;
+        ctx.fillStyle = lbl.r.color;
+        ctx.fillRect(lx - 4, lbl.y - 9, Math.min(padR - 6, tw + 8), 16);
+        ctx.fillStyle = '#ffffff';
+      } else {
+        ctx.fillStyle = lbl.r.color;
+      }
+      ctx.fillText(lbl.text, lx, lbl.y + 3);
+      ctx.restore();
+    }
+  }
+
+  function render() {
+    if (!$('viewLife') || $('viewLife').hidden) return;
+    const sc = DATA.scenarios.find(s => s.id === state.scenarioId) || DATA.scenarios[0];
+    const plans = buildPlans();
+    state.results = plans.map(p => simulatePlan(sc, p));
+    if (!state.results.some(r => r.planId === state.selectedId)) state.selectedId = state.results[0].planId;
+
+    // 同步控制項
+    for (const b of document.querySelectorAll('[data-life-sc]')) b.setAttribute('aria-pressed', String(b.dataset.lifeSc === state.scenarioId));
+    for (const b of document.querySelectorAll('[data-life-gold]')) b.setAttribute('aria-pressed', String(Number(b.dataset.lifeGold) === state.goldPct));
+    for (const b of document.querySelectorAll('[data-life-qqq]')) b.setAttribute('aria-pressed', String(Number(b.dataset.lifeQqq) === state.youngQqqPct));
+    for (const b of document.querySelectorAll('[data-life-tgt]')) b.setAttribute('aria-pressed', String(b.dataset.lifeTgt === state.buyTarget));
+    for (const b of document.querySelectorAll('[data-life-mode]')) b.setAttribute('aria-pressed', String(b.dataset.lifeMode === state.chartMode));
+    $('inpLifeInit').value = state.initialCapital;
+    $('inpLifeAdd').value = state.annualAdd;
+    $('chkLifeOverheat').checked = state.overheatBrake;
+    $('chkLifeSkipReb').checked = state.skipFastRebound;
+    $('chkLifeSplv').checked = state.splvSupport;
+
+    const rY = state.results.find(r => r.planId === 'life_young_dyn');
+    const rS = state.results.find(r => r.planId === 'life_senior_shy');
+    const rB = state.results.find(r => r.planId === 'life_senior_bil');
+    const rSpy = state.results.find(r => r.planId === 'life_bench_spy');
+    const rTw = state.results.find(r => r.planId === 'life_bench_0050');
+
+    $('lifeKpiGrid').innerHTML = [
+      { cls: 'kpi-profit', lbl: '年輕衝刺（黃金 ' + state.goldPct + '%＋高低波）', val: fmtUsd(rY.finalUsd), sub: `XIRR ${rY.xirrPct}% · 真實 MDD ${rY.mddPct}% · 煞車 ${rY.cashHoldMonths}月` },
+      { cls: 'kpi-cagr', lbl: '年老守成（40% 防禦 · SHY 1-3年債）', val: fmtUsd(rS.finalUsd), sub: `XIRR ${rS.xirrPct}% · 真實 MDD ${rS.mddPct}% · 攻勢 ${rS.attackCount}次` },
+      { cls: '', lbl: '年老守成（40% 防禦 · BIL 1-3月債）', val: fmtUsd(rB.finalUsd), sub: `XIRR ${rB.xirrPct}% · 真實 MDD ${rB.mddPct}% · 攻勢 ${rB.attackCount}次` },
+      { cls: 'kpi-score', lbl: '基準對照（純 SPY vs 純 0050）', val: `SPY ${fmtWan(rSpy.finalUsd)}`, sub: `0050 ${fmtWan(rTw.finalUsd)}（總投入 ${fmtWan(rY.totalInvested)}）` }
+    ].map(c => `<div class="kpi-card ${c.cls}"><div class="kpi-label">${c.lbl}</div><div class="kpi-value" style="font-size:1.32rem;">${c.val}</div><div class="kpi-sub">${c.sub}</div></div>`).join('');
+
+    // 圖例膠囊
+    $('lifeLegendBar').innerHTML = state.results.map(r => {
+      const hid = state.hiddenIds.has(r.planId);
+      const foc = r.planId === state.selectedId;
+      return `<button type="button" class="legend-pill ${foc ? 'is-focused' : ''} ${hid ? 'is-hidden' : ''}" data-life-leg="${r.planId}">
+        <span class="legend-swatch ${r.dashed ? 'is-dashed' : ''}" style="color:${r.color};"></span>
+        <span>${r.shortName}</span>
+        <span style="color:${r.color};font-weight:800;">${fmtWan(r.finalUsd)}</span>
+      </button>`;
+    }).join('');
+    for (const pill of $('lifeLegendBar').querySelectorAll('[data-life-leg]')) {
+      pill.onclick = () => {
+        const pid = pill.dataset.lifeLeg;
+        if (state.hiddenIds.has(pid)) { state.hiddenIds.delete(pid); state.selectedId = pid; }
+        else if (state.selectedId === pid && state.results.length - state.hiddenIds.size > 1) state.hiddenIds.add(pid);
+        else state.selectedId = pid;
+        render();
+      };
+    }
+
+    drawChart();
+
+    // 表格
+    $('lifeTableBody').innerHTML = state.results.map(r => {
+      const diff = r.finalUsd - rSpy.finalUsd;
+      const isSel = r.planId === state.selectedId;
+      return `<tr class="strat-row ${isSel ? 'is-selected' : ''}" data-life-row="${r.planId}">
+        <th scope="row"><span style="display:inline-block;inline-size:9px;block-size:9px;border-radius:50%;background:${r.color};margin-inline-end:5px;"></span>${r.name}</th>
+        <td data-label="總投入">${fmtUsd(r.totalInvested)}</td>
+        <td data-label="期末實拿"><strong>${fmtUsd(r.finalUsd)}</strong></td>
+        <td data-label="較純SPY" class="${diff >= 0 ? 'pos' : 'neg'}">${diff >= 0 ? '+' : '-'}${fmtWan(Math.abs(diff))}</td>
+        <td data-label="XIRR年化"><strong>${fmtPct(r.xirrPct)}</strong></td>
+        <td data-label="時間加權CAGR">${fmtPct(r.twrrCagrPct)}</td>
+        <td data-label="真實MDD" class="neg">${r.mddPct.toFixed(2)}%</td>
+        <td data-label="煞車/攻勢">${r.cashHoldMonths}月 / ${r.attackCount}次</td>
+      </tr>`;
+    }).join('');
+    for (const tr of $('lifeTableBody').querySelectorAll('[data-life-row]')) {
+      tr.onclick = () => { state.selectedId = tr.dataset.lifeRow; state.hiddenIds.delete(state.selectedId); render(); };
+    }
+
+    const sel = state.results.find(r => r.planId === state.selectedId) || rY;
+    $('lifeLogTitle').textContent = `⚡ 實戰操作紀錄（${sel.shortName} · ${sel.logs.length} 筆）`;
+    $('lifeLogSummary').textContent = sel.summary;
+    $('lifeLogTimeline').innerHTML = sel.logs.length
+      ? sel.logs.map(t => `<div class="trade-item ${t.type === 'harvest' ? 'is-harvest' : ''}">
+          <div class="trade-date">${t.date}</div>
+          <div><strong>${t.type === 'harvest' ? '🛡️ ' : (t.type === 'hold' ? '⏸️ ' : '⚡ ')}${t.title}</strong>
+          <div style="font-size:0.82rem;color:#334155;">${t.detail}（當日總資產 <strong>${fmtUsd(t.portfolioUsd)}</strong>）</div></div>
+        </div>`).join('')
+      : '<div style="font-size:0.84rem;color:#64748b;">此策略為靜態定期定額，或此區間未觸發 SPY -38% / 0050 -30% 攻勢條件。</div>';
+  }
+
+  function bind() {
+    for (const b of document.querySelectorAll('[data-life-sc]')) b.onclick = () => { state.scenarioId = b.dataset.lifeSc; render(); };
+    for (const b of document.querySelectorAll('[data-life-gold]')) b.onclick = () => { state.goldPct = Number(b.dataset.lifeGold); render(); };
+    for (const b of document.querySelectorAll('[data-life-qqq]')) b.onclick = () => { state.youngQqqPct = Number(b.dataset.lifeQqq); render(); };
+    for (const b of document.querySelectorAll('[data-life-tgt]')) b.onclick = () => { state.buyTarget = b.dataset.lifeTgt; render(); };
+    for (const b of document.querySelectorAll('[data-life-mode]')) b.onclick = () => { state.chartMode = b.dataset.lifeMode; render(); };
+    $('inpLifeInit').onchange = (e) => { state.initialCapital = Math.max(10000, Number(e.target.value) || 1000000); render(); };
+    $('inpLifeAdd').onchange = (e) => { state.annualAdd = Math.max(0, Number(e.target.value) || 0); render(); };
+    $('chkLifeOverheat').onchange = (e) => { state.overheatBrake = e.target.checked; render(); };
+    $('chkLifeSkipReb').onchange = (e) => { state.skipFastRebound = e.target.checked; render(); };
+    $('chkLifeSplv').onchange = (e) => { state.splvSupport = e.target.checked; render(); };
+    window.addEventListener('resize', () => { if ($('viewLife') && !$('viewLife').hidden) drawChart(); });
+  }
+
+  window.Course102Life = { render, bind };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bind);
+  else bind();
+})();

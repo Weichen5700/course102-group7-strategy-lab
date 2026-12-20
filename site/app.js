@@ -188,9 +188,12 @@
       $('viewLab').hidden = nextView !== 'lab';
       $('viewPpt').hidden = nextView !== 'ppt';
       $('viewHistory').hidden = nextView !== 'history';
+      $('viewLife').hidden = nextView !== 'life';
+      $('mainScenarioBar').hidden = nextView === 'life';
       if (nextView === 'lab') renderLab();
       if (nextView === 'ppt') renderPpt();
       if (nextView === 'history') renderHistory();
+      if (nextView === 'life') window.Course102Life?.render();
     };
     if (document.startViewTransition && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       document.startViewTransition(apply);
