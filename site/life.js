@@ -20,8 +20,12 @@
     chartMode: 'nav',         // 'nav' | 'dd'
     hiddenIds: new Set(),
     selectedId: 'life_young_dyn',
+    hoverPlanId: null,
+    hoverIndex: -1,
     results: []
   };
+
+  let hitBounds = null;
 
   const $ = (id) => document.getElementById(id);
   const fmtUsd = (n) => '$' + Math.round(n).toLocaleString('en-US');
@@ -368,6 +372,36 @@
     const yrs = Math.max(0.1, (Date.parse(dates[eIdx]) - Date.parse(dates[sIdx])) / (86400000 * 365.2425));
     const twrrCagr = (Math.pow(unitNav[len - 1], 1 / yrs) - 1) * 100;
 
+    // 逐年報酬與當年度真實單位淨值 MDD（供滑過線圖 Tooltip 顯示）
+    const yearly = [];
+    let yrStartStep = 0, yrPeakU = unitNav[0], yrPeakDate = dates[sIdx];
+    let yrMdd = 0, yrMddPeakDate = dates[sIdx], yrMddTroughDate = dates[sIdx];
+    for (let step = 1; step < len; step++) {
+      const i = sIdx + step;
+      if (unitNav[step] >= yrPeakU) { yrPeakU = unitNav[step]; yrPeakDate = dates[i]; }
+      const yd = unitNav[step] / yrPeakU - 1;
+      if (yd < yrMdd) { yrMdd = yd; yrMddPeakDate = yrPeakDate; yrMddTroughDate = dates[i]; }
+      const isLast = step === len - 1;
+      const nextIsNewYr = !isLast && dates[i + 1].slice(0, 4) !== dates[i].slice(0, 4);
+      if (nextIsNewYr || isLast) {
+        const yr = dates[i].slice(0, 4);
+        yearly.push({
+          rawYear: yr,
+          year: isLast && dates[i].slice(5, 7) !== '12' ? `${yr} (至${dates[i].slice(5, 7)}月)` : yr,
+          returnPct: Number(((unitNav[step] / unitNav[yrStartStep] - 1) * 100).toFixed(2)),
+          mddPct: Number((yrMdd * 100).toFixed(2)),
+          mddPeakDate: yrMddPeakDate,
+          mddTroughDate: yrMddTroughDate
+        });
+        yrStartStep = step;
+        yrPeakU = unitNav[step];
+        yrPeakDate = dates[i];
+        yrMdd = 0;
+        yrMddPeakDate = dates[i];
+        yrMddTroughDate = dates[i];
+      }
+    }
+
     // 月底採樣繪圖
     const sampleIdx = [0];
     for (let step = 1; step < len - 1; step++) {
@@ -393,19 +427,46 @@
       cashHoldMonths,
       attackCount,
       logs,
+      yearly,
       chartDates: sampleIdx.map(st => dates[sIdx + st]),
       chartNav: sampleIdx.map(st => Math.round(navArr[st])),
       chartDd: sampleIdx.map(st => Number((ddArr[st] * 100).toFixed(2)))
     };
   }
 
+  function renderFocusBriefBar(planId) {
+    const bar = $('lifeFocusBriefBar');
+    if (!bar || !state.results.length) return;
+    const res = state.results.find(r => r.planId === planId) || state.results.find(r => r.planId === state.selectedId) || state.results[0];
+    const mVals = res.yearly.map(y => ({ yr: y.year, mdd: Number(y.mddPct || 0) }));
+    const avgMdd = mVals.reduce((a, b) => a + b.mdd, 0) / Math.max(1, mVals.length);
+    const worst = mVals.reduce((w, cur) => (cur.mdd < w.mdd ? cur : w), mVals[0] || { yr: '—', mdd: 0 });
+    bar.style.borderInlineStartColor = res.color;
+    bar.innerHTML = `
+      <div style="flex:1;min-inline-size:220px;line-height:1.45;">
+        <strong style="color:#0f172a;">
+          <span style="display:inline-block;inline-size:9px;block-size:9px;border-radius:50%;background:${res.color};margin-inline-end:4px;"></span>
+          ${res.shortName}
+        </strong>
+        <span style="color:#475569;">：${res.summary}</span>
+      </div>
+      <div class="focus-brief-badges">
+        <span class="mdd-mini-pill">全期 MDD ${res.mddPct.toFixed(1)}%</span>
+        <span class="mdd-mini-pill is-soft">最慘 ${worst.yr}：${worst.mdd.toFixed(1)}%</span>
+        <span class="mdd-mini-pill is-soft">平均年 MDD ${avgMdd.toFixed(1)}%</span>
+        <span class="mdd-mini-pill is-score">XIRR ${res.xirrPct.toFixed(2)}%</span>
+      </div>
+    `;
+  }
+
   function drawChart() {
     const canvas = $('lifeCanvas');
+    const tip = $('lifeTooltip');
     if (!canvas || !state.results.length) return;
     const parent = canvas.parentElement;
     const dpr = Math.max(1, window.devicePixelRatio || 1);
     const W = Math.max(300, parent.clientWidth || 760);
-    const H = 370;
+    const H = 380;
     canvas.width = Math.round(W * dpr);
     canvas.height = Math.round(H * dpr);
     canvas.style.width = W + 'px';
@@ -415,11 +476,16 @@
     ctx.clearRect(0, 0, W, H);
 
     const visible = state.results.filter(r => !state.hiddenIds.has(r.planId));
-    if (!visible.length) return;
+    if (!visible.length) {
+      hitBounds = null;
+      if (tip) tip.hidden = true;
+      return;
+    }
     const isNav = state.chartMode === 'nav';
-    const padL = 70, padR = 178, padT = 22, padB = 34;
+    const padL = 70, padR = 186, padT = 22, padB = 34;
     const pw = W - padL - padR, ph = H - padT - padB;
     const n = visible[0].chartDates.length;
+    hitBounds = { padL, pw, n };
 
     let vMin = isNav ? Infinity : -5;
     let vMax = isNav ? -Infinity : 0;
@@ -443,6 +509,7 @@
 
     // 網格
     ctx.strokeStyle = '#e2e8f0';
+    ctx.lineWidth = 1;
     ctx.fillStyle = '#64748b';
     ctx.font = `11px ${FONT}`;
     for (let k = 0; k <= 4; k++) {
@@ -458,15 +525,17 @@
       ctx.fillText(visible[0].chartDates[idx].slice(0, 4), xOf(idx), padT + ph + 20);
     }
 
-    // 曲線
+    // 曲線（支援滑過圖例 / 排行表單線高亮，其餘自動變淡）
+    const activeHighlightId = state.hoverPlanId || state.selectedId;
+    const hasHover = Boolean(state.hoverPlanId);
     const endLabels = [];
     for (const r of visible) {
       const arr = isNav ? r.chartNav : r.chartDd;
-      const isFocus = r.planId === state.selectedId;
+      const isFocus = r.planId === activeHighlightId;
       ctx.save();
       ctx.strokeStyle = r.color;
-      ctx.lineWidth = isFocus ? 3.2 : 2.0;
-      ctx.globalAlpha = isFocus ? 1 : 0.78;
+      ctx.lineWidth = isFocus ? 3.4 : (hasHover ? 1.5 : 2.1);
+      ctx.globalAlpha = isFocus ? 1 : (hasHover ? 0.22 : 0.78);
       if (r.dashed) ctx.setLineDash([6, 4]);
       ctx.beginPath();
       for (let i = 0; i < n; i++) {
@@ -479,7 +548,52 @@
       ctx.fillStyle = r.color;
       ctx.beginPath(); ctx.arc(xOf(n - 1), lastY, isFocus ? 5 : 3.5, 0, Math.PI * 2); ctx.fill();
       ctx.restore();
-      endLabels.push({ r, rawY: lastY, y: lastY, text: `${r.shortName} ${isNav ? fmtWan(r.finalUsd) : r.mddPct.toFixed(1) + '%'}` });
+      endLabels.push({ r, isFocus, rawY: lastY, y: lastY, text: `${r.shortName} ${isNav ? fmtWan(r.finalUsd) : r.mddPct.toFixed(1) + '%'}` });
+    }
+
+    // 聚焦策略的抄底（橘）／收割（綠）／快速反彈觀望（灰）事件標記點
+    const focusRes = visible.find(r => r.planId === activeHighlightId) || visible[0];
+    if (focusRes && focusRes.logs.length) {
+      const fArr = isNav ? focusRes.chartNav : focusRes.chartDd;
+      for (const lg of focusRes.logs) {
+        const moKey = lg.date.slice(0, 7);
+        const ptIdx = focusRes.chartDates.findIndex(d => d.slice(0, 7) === moKey);
+        if (ptIdx < 0) continue;
+        const px = xOf(ptIdx), py = yOf(fArr[ptIdx]);
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(px, py, lg.type === 'hold' ? 3.8 : 5.2, 0, Math.PI * 2);
+        ctx.fillStyle = lg.type === 'harvest' ? '#10b981' : (lg.type === 'hold' ? '#64748b' : '#f59e0b');
+        ctx.fill();
+        ctx.lineWidth = 1.6;
+        ctx.strokeStyle = '#ffffff';
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
+    // 滑鼠垂直準星線 ＋ 各條可見曲線交點亮點
+    if (state.hoverIndex >= 0 && state.hoverIndex < n) {
+      const hi = state.hoverIndex;
+      const hx = xOf(hi);
+      ctx.save();
+      ctx.strokeStyle = '#334155';
+      ctx.lineWidth = 1.2;
+      ctx.setLineDash([4, 3]);
+      ctx.beginPath(); ctx.moveTo(hx, padT); ctx.lineTo(hx, padT + ph); ctx.stroke();
+      ctx.setLineDash([]);
+      for (const r of visible) {
+        const arr = isNav ? r.chartNav : r.chartDd;
+        const hy = yOf(arr[hi]);
+        ctx.beginPath();
+        ctx.arc(hx, hy, r.planId === activeHighlightId ? 5.8 : 4, 0, Math.PI * 2);
+        ctx.fillStyle = r.color;
+        ctx.fill();
+        ctx.lineWidth = 1.8;
+        ctx.strokeStyle = '#ffffff';
+        ctx.stroke();
+      }
+      ctx.restore();
     }
 
     // 右端防重疊直接標示
@@ -496,12 +610,12 @@
       }
     }
     for (const lbl of endLabels) {
-      const isFocus = lbl.r.planId === state.selectedId;
       ctx.save();
-      ctx.font = `${isFocus ? 'bold ' : ''}11px ${FONT}`;
+      ctx.font = `${lbl.isFocus ? 'bold ' : ''}11px ${FONT}`;
       ctx.textAlign = 'left';
+      ctx.globalAlpha = (!hasHover || lbl.isFocus) ? 1 : 0.35;
       const lx = padL + pw + 8;
-      if (isFocus) {
+      if (lbl.isFocus) {
         const tw = ctx.measureText(lbl.text).width;
         ctx.fillStyle = lbl.r.color;
         ctx.fillRect(lx - 4, lbl.y - 9, Math.min(padR - 6, tw + 8), 16);
@@ -511,6 +625,35 @@
       }
       ctx.fillText(lbl.text, lx, lbl.y + 3);
       ctx.restore();
+    }
+
+    // 更新浮動 Tooltip（對齊基本版回測實驗室質感！）
+    if (tip) {
+      if (state.hoverIndex >= 0 && state.hoverIndex < n) {
+        const hi = state.hoverIndex;
+        const dt = visible[0].chartDates[hi];
+        const yrStr = dt.slice(0, 4);
+        const focusYr = focusRes.yearly.find(y => y.rawYear === yrStr);
+        const rowsHtml = visible.map(r => {
+          const val = isNav ? fmtUsd(r.chartNav[hi]) : `${r.chartDd[hi]}%`;
+          const yrObj = r.yearly.find(y => y.rawYear === yrStr);
+          const yrMddTxt = yrObj ? ` <span style="color:#fca5a5;font-size:0.71rem;">(${yrStr}MDD ${Number(yrObj.mddPct).toFixed(1)}%)</span>` : '';
+          return `<div style="display:flex;justify-content:space-between;gap:10px;align-items:baseline;"><span style="color:${r.color};">● ${r.shortName}</span><span><strong>${val}</strong>${yrMddTxt}</span></div>`;
+        }).join('');
+        const yrEvents = focusRes.logs.filter(l => l.date.slice(0, 7) === dt.slice(0, 7));
+        const evHtml = yrEvents.length
+          ? `<div style="margin-block-start:3px;color:#fde68a;font-size:0.71rem;">本月事件：${yrEvents.map(e => e.title).join(' ／ ')}</div>`
+          : '';
+        const focusNote = `<div style="margin-block-start:4px;padding-block-start:4px;border-block-start:1px solid rgba(255,255,255,0.2);font-size:0.72rem;color:#cbd5e1;">` +
+          `<strong style="color:#fde68a;">${focusRes.shortName}：</strong>${focusRes.summary}` +
+          (focusYr ? `<br><span>${yrStr} 報酬 <strong>${fmtPct(focusYr.returnPct)}</strong> · 當年真實 MDD <strong style="color:#fca5a5;">${Number(focusYr.mddPct).toFixed(1)}%</strong> (${focusYr.mddPeakDate} → ${focusYr.mddTroughDate})</span>` : '') +
+          evHtml +
+          `</div>`;
+        tip.hidden = false;
+        tip.innerHTML = `<div style="margin-block-end:3px;border-block-end:1px solid rgba(255,255,255,0.2);padding-block-end:2px;"><strong>📅 ${dt}</strong></div>${rowsHtml}${focusNote}`;
+      } else {
+        tip.hidden = true;
+      }
     }
   }
 
@@ -557,8 +700,19 @@
       </button>`;
     }).join('');
     for (const pill of $('lifeLegendBar').querySelectorAll('[data-life-leg]')) {
+      const pid = pill.dataset.lifeLeg;
+      pill.onmouseenter = () => {
+        renderFocusBriefBar(pid);
+        if (state.hiddenIds.has(pid)) return;
+        state.hoverPlanId = pid;
+        drawChart();
+      };
+      pill.onmouseleave = () => {
+        state.hoverPlanId = null;
+        renderFocusBriefBar(state.selectedId);
+        drawChart();
+      };
       pill.onclick = () => {
-        const pid = pill.dataset.lifeLeg;
         if (state.hiddenIds.has(pid)) { state.hiddenIds.delete(pid); state.selectedId = pid; }
         else if (state.selectedId === pid && state.results.length - state.hiddenIds.size > 1) state.hiddenIds.add(pid);
         else state.selectedId = pid;
@@ -566,6 +720,7 @@
       };
     }
 
+    renderFocusBriefBar(state.hoverPlanId || state.selectedId);
     drawChart();
 
     // 表格
@@ -584,7 +739,17 @@
       </tr>`;
     }).join('');
     for (const tr of $('lifeTableBody').querySelectorAll('[data-life-row]')) {
-      tr.onclick = () => { state.selectedId = tr.dataset.lifeRow; state.hiddenIds.delete(state.selectedId); render(); };
+      const pid = tr.dataset.lifeRow;
+      tr.onmouseenter = () => {
+        renderFocusBriefBar(pid);
+        if (!state.hiddenIds.has(pid)) { state.hoverPlanId = pid; drawChart(); }
+      };
+      tr.onmouseleave = () => {
+        state.hoverPlanId = null;
+        renderFocusBriefBar(state.selectedId);
+        drawChart();
+      };
+      tr.onclick = () => { state.selectedId = pid; state.hiddenIds.delete(pid); render(); };
     }
 
     const sel = state.results.find(r => r.planId === state.selectedId) || rY;
@@ -600,7 +765,7 @@
   }
 
   function bind() {
-    for (const b of document.querySelectorAll('[data-life-sc]')) b.onclick = () => { state.scenarioId = b.dataset.lifeSc; render(); };
+    for (const b of document.querySelectorAll('[data-life-sc]')) b.onclick = () => { state.scenarioId = b.dataset.lifeSc; state.hoverIndex = -1; render(); };
     for (const b of document.querySelectorAll('[data-life-gold]')) b.onclick = () => { state.goldPct = Number(b.dataset.lifeGold); render(); };
     for (const b of document.querySelectorAll('[data-life-qqq]')) b.onclick = () => { state.youngQqqPct = Number(b.dataset.lifeQqq); render(); };
     for (const b of document.querySelectorAll('[data-life-tgt]')) b.onclick = () => { state.buyTarget = b.dataset.lifeTgt; render(); };
@@ -610,6 +775,26 @@
     $('chkLifeOverheat').onchange = (e) => { state.overheatBrake = e.target.checked; render(); };
     $('chkLifeSkipReb').onchange = (e) => { state.skipFastRebound = e.target.checked; render(); };
     $('chkLifeSplv').onchange = (e) => { state.splvSupport = e.target.checked; render(); };
+
+    const canvas = $('lifeCanvas');
+    if (canvas) {
+      canvas.addEventListener('mousemove', (e) => {
+        if (!hitBounds) return;
+        const rect = canvas.getBoundingClientRect();
+        const mx = e.clientX - rect.left;
+        canvas.style.cursor = 'crosshair';
+        const ratio = (mx - hitBounds.padL) / Math.max(1, hitBounds.pw);
+        const nextIdx = (ratio >= 0 && ratio <= 1) ? Math.round(ratio * (hitBounds.n - 1)) : -1;
+        if (nextIdx !== state.hoverIndex) {
+          state.hoverIndex = nextIdx;
+          drawChart();
+        }
+      });
+      canvas.addEventListener('mouseleave', () => {
+        state.hoverIndex = -1;
+        drawChart();
+      });
+    }
     window.addEventListener('resize', () => { if ($('viewLife') && !$('viewLife').hidden) drawChart(); });
   }
 

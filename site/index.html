@@ -793,9 +793,11 @@
             <button type="button" class="seg-btn" data-life-mode="dd" aria-pressed="false">🌊 真實回撤</button>
           </div>
         </div>
-        <div class="legend-bar" id="lifeLegendBar" style="margin-block-end:0.6rem;"></div>
-        <div class="canvas-box" style="block-size:370px;">
+        <div class="legend-bar" id="lifeLegendBar" style="margin-block-end:0.55rem;"></div>
+        <div class="focus-brief-bar" id="lifeFocusBriefBar" aria-live="polite"></div>
+        <div class="canvas-box" style="block-size:380px;">
           <canvas id="lifeCanvas" aria-label="人生階段實戰對照曲線圖"></canvas>
+          <div class="chart-tooltip" id="lifeTooltip" hidden></div>
         </div>
       </section>
 
