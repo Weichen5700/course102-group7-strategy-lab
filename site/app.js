@@ -51,7 +51,9 @@
         buyTarget: 'pro_rata',
         exitMode: 'prev_peak',
         entryStyle: 'all_in',
-        pacing: { ...ENG.DEFAULT_PACING }
+        pacing: { ...ENG.DEFAULT_PACING },
+        splvAsDefense: 'never',
+        splvMinGapPct: 0
       }
     },
     selectedPlanId: 'p_live_custom',
@@ -114,6 +116,7 @@
     if (state.advancedMode) {
       keep.add('p_mom_qqq_attack');
       keep.add('p_adv_tri_dragon');
+      keep.add('p_adv_gold_splv_qqq');
     }
     keep.add(state.selectedPlanId);
     for (const r of state.results) {
@@ -158,6 +161,8 @@
       if (ENG.ADVANCED_ASSET_KEYS.includes(state.customPlan.attack.buyTarget)) {
         state.customPlan.attack.buyTarget = 'pro_rata';
       }
+      state.customPlan.attack.splvAsDefense = 'never';
+      state.customPlan.attack.splvMinGapPct = 0;
       if (state.pptChallengeTarget === 'QQQ' || state.pptChallengeTarget === 'SPMO') {
         state.pptChallengeTarget = 'pro_rata';
       }
@@ -484,6 +489,9 @@
     $('lblDropPct').textContent = `-${atk.dropPct}%`;
     $('selBuyTarget').value = atk.buyTarget;
     $('selExitMode').value = atk.exitMode;
+    $('selSplvDefense').value = atk.splvAsDefense === 'when_no_bond' ? 'when_no_bond' : 'never';
+    $('inpSplvMinGap').value = Number(atk.splvMinGapPct || 0);
+    $('inpSplvMinGap').disabled = atk.splvAsDefense !== 'when_no_bond';
 
     for (const btn of document.querySelectorAll('[data-drop-chip]')) {
       const d = Number(btn.dataset.dropChip);
@@ -525,10 +533,11 @@
     badge.style.color = !atk.enabled ? '#475569' : (atkCount > 0 ? '#15803d' : '#b91c1c');
 
     const sellInfo = ENG.describeDefenseSellPlan(cp);
+    const orderHint = sellInfo.splvActive ? '黃金 → 商品 → 低波SPLV（無債啟動）' : '短債 → 中債 → 黃金 → 商品';
     $('defenseSellHint').innerHTML = sellInfo.totalDefPct > 0
       ? `將動用：<strong>${sellInfo.sellText}</strong>（共 ${sellInfo.sellPct}%）` +
         (sellInfo.keepPct > 0 ? `，保留 <strong>${sellInfo.keepPct}%</strong>` : '，全數投入') +
-        `<br><small style="color:#92400e;">賣出順序：短債 → 中債 → 黃金 → 商品${atk.signalMode === 'dual' ? '（雙引擎先各撥一半額度）' : ''}</small>`
+        `<br><small style="color:#92400e;">賣出順序：${orderHint}${atk.signalMode === 'dual' ? '（雙引擎先各撥一半額度）' : ''}</small>`
       : '目前沒有配非股票資產，沒有可割出的防禦資金。';
 
     $('contractText').textContent = ENG.describeStrategyRule(cp);
@@ -767,7 +776,9 @@
       buyTarget: src.attack?.buyTarget || 'pro_rata',
       exitMode: src.attack?.exitMode || 'prev_peak',
       entryStyle: src.attack?.entryStyle === 'staged_10' ? 'staged_10' : 'all_in',
-      pacing: ENG.normalizePacing(src.attack?.pacing)
+      pacing: ENG.normalizePacing(src.attack?.pacing),
+      splvAsDefense: src.attack?.splvAsDefense === 'when_no_bond' ? 'when_no_bond' : 'never',
+      splvMinGapPct: Number(src.attack?.splvMinGapPct || 0)
     };
     state.selectedPlanId = 'p_live_custom';
     state.hiddenPlanIds.delete('p_live_custom');
@@ -1546,7 +1557,8 @@
         '割防禦比例(%)', focusAtk.enabled ? Number(focusAtk.cutDefensePct || 0) : '—',
         '轉買標的', focusAtk.enabled ? (targetNameMap[focusAtk.buyTarget] || focusAtk.buyTarget) : '—',
         '收割條件', focusAtk.enabled ? (exitNameMap[focusAtk.exitMode] || focusAtk.exitMode) : '—',
-        '進場節奏', focusAtk.enabled ? (focusAtk.entryStyle === 'staged_10' ? '分批10份制' : '一次打完') : '—'
+        '進場節奏', focusAtk.enabled ? (focusAtk.entryStyle === 'staged_10' ? '分批10份制' : '一次打完') : '—',
+        'SPLV防守規則', focusAtk.splvAsDefense === 'when_no_bond' ? (ENG.isSplvDefenseActive(focusPlan, focusPlan.weights) ? `無債啟用(少跌≥${Number(focusAtk.splvMinGapPct || 0)}%)` : '已設但有債未啟用') : '視為股票'
       ],
       ...(focusAtk.enabled && focusAtk.entryStyle === 'staged_10' ? (() => {
         const pc = ENG.normalizePacing(focusAtk.pacing);
@@ -1573,7 +1585,7 @@
         '策略代碼', '策略名稱', '版本', '投資方式', '再平衡',
         'SPY(%)', '0050(%)', 'T-Bill(%)', 'IEF(%)', 'GLD(%)', 'PDBC(%)', 'QQQ(%)', 'SPMO(%)', 'SPLV(%)',
         '現金墊(USD)', '預計期數', '實際期數', '平常每期(USD)', '加速每期(USD)',
-        '啟用攻勢', '監控訊號', '觸發跌幅(%)', '割防禦(%)', '轉買標的', '收割條件', '進場節奏',
+        '啟用攻勢', '監控訊號', '觸發跌幅(%)', '割防禦(%)', '轉買標的', '收割條件', '進場節奏', 'SPLV防守',
         '戰力分', '總投入美金', '期末實拿美金', '淨利美金', '較純SPY差額', '總報酬(%)', '年化CAGR(%)', '最大回撤MDD(%)', '夏普', '卡瑪', '攻擊次數', '白話策略說明'
       ]
     ];
@@ -1596,6 +1608,7 @@
         atk.enabled ? (targetNameMap[atk.buyTarget] || atk.buyTarget) : '',
         atk.enabled ? (exitNameMap[atk.exitMode] || atk.exitMode) : '',
         atk.enabled ? (atk.entryStyle === 'staged_10' ? '分批10份制' : '一次打完') : '',
+        atk.splvAsDefense === 'when_no_bond' ? (ENG.isSplvDefenseActive(pObj, pObj.weights) ? '無債啟用' : '有債未啟用') : '',
         r.score, r.totalInvested, r.finalUsd, r.netProfitUsd, r.finalUsd - spy.finalUsd,
         r.totalReturnPct, r.cagrPct, r.mddPct, r.sharpe, r.calmar,
         r.trades.filter(t => t.type === 'attack').length,
@@ -1925,6 +1938,18 @@
     $('chkPacingMa60').onchange = (e) => updatePacingField('requireAboveMa60', e.target.checked, true);
     $('selBuyTarget').onchange = (e) => { state.customPlan.attack.buyTarget = e.target.value; state.selectedPlanId = 'p_live_custom'; recomputeAll(false); renderLab(); };
     $('selExitMode').onchange = (e) => { state.customPlan.attack.exitMode = e.target.value; state.selectedPlanId = 'p_live_custom'; recomputeAll(false); renderLab(); };
+    $('selSplvDefense').onchange = (e) => {
+      state.customPlan.attack.splvAsDefense = e.target.value === 'when_no_bond' ? 'when_no_bond' : 'never';
+      state.selectedPlanId = 'p_live_custom';
+      recomputeAll(false);
+      renderLab();
+    };
+    $('inpSplvMinGap').onchange = (e) => {
+      state.customPlan.attack.splvMinGapPct = Math.max(0, Math.min(25, Number(e.target.value) || 0));
+      state.selectedPlanId = 'p_live_custom';
+      recomputeAll(false);
+      renderLab();
+    };
 
     $('btnSaveCustomPlan').onclick = () => {
       const nameInput = prompt('請為這組自訂戰術命名：', `自訂戰術 #${state.plans.length - 10}`);

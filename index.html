@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>102 課程第七組 &amp; 全組別 PK 投資戰情室｜簡報與動態攻勢回測</title>
-  <link rel="stylesheet" href="site/styles.css?v=20261220v15">
+  <link rel="stylesheet" href="site/styles.css?v=20261220v16">
 </head>
 <body>
   <header class="topbar">
@@ -165,6 +165,8 @@
                 <button type="button" class="chip" data-adv-preset="p_adv_tri_pure">純三學派 (34/33/33)</button>
                 <button type="button" class="chip" data-adv-preset="p_adv_tri_dragon">三學派+短債攻QQQ</button>
                 <button type="button" class="chip" data-adv-preset="p_mom_qqq_attack">動能王牌+0050</button>
+                <button type="button" class="chip" data-adv-preset="p_adv_gold_splv_static">無債金+低波 (靜態)</button>
+                <button type="button" class="chip" data-adv-preset="p_adv_gold_splv_qqq">無債金+低波→攻QQQ</button>
               </div>
             </div>
             <div class="weight-list" id="weightSliders"></div>
@@ -312,6 +314,22 @@
                         <option value="rebound_50">谷底反彈 +50%</option>
                       </select>
                     </label>
+                  </div>
+                  <div class="input-row" style="margin-block-start:0.45rem;margin-block-end:0;">
+                    <label class="field-label" for="selSplvDefense">
+                      低波 SPLV 防守規則
+                      <select id="selSplvDefense">
+                        <option value="never">維持視為股票（預設）</option>
+                        <option value="when_no_bond">無債券時納入防禦池</option>
+                      </select>
+                    </label>
+                    <label class="field-label" for="inpSplvMinGap">
+                      SPLV 少跌濾網 (%)
+                      <input type="number" id="inpSplvMinGap" min="0" max="25" step="1" value="0" title="0＝不限制；建議 8 代表 SPLV 須比大盤至少少跌 8% 才賣出轉換">
+                    </label>
+                  </div>
+                  <div style="font-size:0.72rem;color:#92400e;margin-block-start:0.25rem;line-height:1.4;">
+                    ※ 選「無債券時納入防禦池」且短債＋中債皆為 0% 時，會依 <code>黃金 → 商品 → 低波SPLV</code> 順序動用；少跌濾網設 <code>8</code> 可避開 2020 同步急殺。
                   </div>
                 </div>
               </details>
@@ -704,6 +722,7 @@
         <li><strong>基本版 vs 進階版</strong>：基本版維持老師提供的 6 大標的（<code>SPY / 0050 / 短債 / IEF / GLD / PDBC</code>）；進階版開放 <code>SPMO</code>（動能）、<code>QQQ</code>（美國高科技）、<code>SPLV</code>（美國大盤低波動）與三學派快速套用組合。</li>
         <li><strong>動態攻勢賣出順序</strong>：割出非股票部位時，一律依抗跌順序 <code>短債 → 中債 → 黃金 → 商品</code> 賣出；選「打到 95%」會自動留下 5% 防禦底倉，回到高點後換回原本配比。</li>
         <li><strong>分批 10 份制（實務階梯）</strong>：把可割防禦額度切成 10 份。跌達門檻先打 <code>3</code> 份試探，進入 <code>21</code> 交易日（約 1 個月）冷卻觀察期；之後滿月檢視——較前筆再跌 <code>8%</code> 補 <code>3</code> 份、原地橫盤微加 <code>1</code> 份、距低點反彈 <code>12%</code>（預設需站上 <code>MA60</code> 季線防熊市假反彈）加速補 <code>2</code> 份。預設最多打 <code>9</code> 份留 <code>1</code> 份底倉，距前高 <code>5%</code> 內停手不追高，回到前高即收割歸隊。</li>
+        <li><strong>無債券時低波 <code>SPLV</code> 取代債券</strong>：可在「⚙️ 展開細調」開啟「無債券時納入防禦池」。僅當 <code>短債 + 中債 = 0%</code> 時，<code>SPLV</code> 會排在最後加入防禦池（<code>黃金 → 商品 → SPLV</code>）；進階版亦內建 <code>無債黃金低波 (30/30/金20/SPLV20)</code> 靜態與攻 <code>QQQ</code> 兩組對照。請留意：<code>2000–2002</code> 年 <code>QQQ</code> 曾跌 <code>-82.9%</code>，在 27 年長區間雙引擎積極抄底 <code>QQQ</code> 會放大回撤。</li>
       </ul>
     </div>
     <form method="dialog" style="text-align:end;margin-block-start:1rem;">
@@ -729,9 +748,9 @@
     </div>
   </dialog>
 
-  <script src="site/data.js?v=20261220v15"></script>
-  <script src="site/engine.js?v=20261220v15"></script>
-  <script src="site/charts.js?v=20261220v15"></script>
-  <script src="site/app.js?v=20261220v15"></script>
+  <script src="site/data.js?v=20261220v16"></script>
+  <script src="site/engine.js?v=20261220v16"></script>
+  <script src="site/charts.js?v=20261220v16"></script>
+  <script src="site/app.js?v=20261220v16"></script>
 </body>
 </html>
