@@ -841,19 +841,40 @@
       ctx.restore();
     }
 
-    // 繪製目前實心氣泡與智慧防重疊標籤
-    const placedBoxes = [];
+    // 第一層：先畫全部實心氣泡（確保後畫的文字標籤永遠不會被圓點蓋住）
+    const dotBoxes = [];
     for (const st of stats) {
       const xp = xOf(st.vol), yp = yOf(st.cagr);
+      const rad = st.isAdv ? 11 : 9;
+      dotBoxes.push({ l: xp - rad - 3, r: xp + rad + 3, t: yp - rad - 3, b: yp + rad + 3 });
+      if (showGhost) {
+        const bx = xOf(st.baseVol), by = yOf(st.baseCagr);
+        const br = st.isAdv ? 7 : 6;
+        dotBoxes.push({ l: bx - br - 2, r: bx + br + 2, t: by - br - 2, b: by + br + 2 });
+      }
       ctx.save();
       ctx.beginPath();
-      ctx.arc(xp, yp, st.isAdv ? 11 : 9, 0, Math.PI * 2);
+      ctx.arc(xp, yp, rad, 0, Math.PI * 2);
       ctx.fillStyle = st.color;
       ctx.fill();
       ctx.lineWidth = st.isAdv ? 3 : 1.8;
       ctx.strokeStyle = st.isAdv ? '#0f172a' : '#ffffff';
       ctx.stroke();
+      ctx.restore();
+    }
 
+    // 第二層：智慧 8 方向避障繪製文字標籤（同時避開其他文字框與圓點）
+    const placedBoxes = [];
+    const overlapArea = (a, b) => {
+      const ix = Math.max(0, Math.min(a.r, b.r) - Math.max(a.l, b.l));
+      const iy = Math.max(0, Math.min(a.b, b.b) - Math.max(a.t, b.t));
+      return ix * iy;
+    };
+    // 高處氣泡優先放上方，低處優先放下方，減少互相爭奪中間區域
+    const labelOrder = [...stats].sort((a, b) => b.cagr - a.cagr);
+    for (const st of labelOrder) {
+      const xp = xOf(st.vol), yp = yOf(st.cagr);
+      ctx.save();
       ctx.font = `bold 11px ${FONT}`;
       const tag = st.isAdv ? `★${st.name.split(' ')[0]}` : st.name.split(' ')[0];
       const text = showGhost
@@ -862,29 +883,40 @@
       const tw = ctx.measureText(text).width;
       const th = 14;
       const candidates = [
-        { tx: xp, ty: yp - 14, align: 'center' },
-        { tx: xp, ty: yp + 22, align: 'center' },
-        { tx: xp + 13, ty: yp + 4, align: 'left' },
-        { tx: xp - 13, ty: yp + 4, align: 'right' },
-        { tx: xp + 13, ty: yp - 12, align: 'left' },
-        { tx: xp - 13, ty: yp - 12, align: 'right' }
+        { tx: xp, ty: yp - 16, align: 'center' },
+        { tx: xp, ty: yp + 24, align: 'center' },
+        { tx: xp + 15, ty: yp + 4, align: 'left' },
+        { tx: xp - 15, ty: yp + 4, align: 'right' },
+        { tx: xp + 14, ty: yp - 12, align: 'left' },
+        { tx: xp - 14, ty: yp - 12, align: 'right' },
+        { tx: xp + 14, ty: yp + 20, align: 'left' },
+        { tx: xp - 14, ty: yp + 20, align: 'right' },
+        { tx: xp, ty: yp - 30, align: 'center' },
+        { tx: xp, ty: yp + 38, align: 'center' }
       ];
       let chosen = candidates[0];
-      for (const c of candidates) {
+      let bestPenalty = Infinity;
+      let chosenBox = null;
+      for (let ci = 0; ci < candidates.length; ci++) {
+        const c = candidates[ci];
         const left = c.align === 'center' ? c.tx - tw / 2 : (c.align === 'right' ? c.tx - tw : c.tx);
         const top = c.ty - th + 3;
-        if (left < padL - 2 || left + tw > W - 4 || top < padT - 12 || top + th > H - 22) continue;
-        const hit = placedBoxes.some(b => !(left + tw + 3 < b.l || left > b.r + 3 || top + th + 2 < b.t || top > b.b + 2));
-        if (!hit) { chosen = c; break; }
+        const box = { l: left - 2, r: left + tw + 2, t: top, b: top + th };
+        let penalty = ci * 0.5;
+        if (box.l < padL + 2) penalty += 10000 + (padL + 2 - box.l) * 50;
+        if (box.r > W - 6) penalty += 10000 + (box.r - (W - 6)) * 50;
+        if (box.t < (showGhost ? 22 : padT - 8)) penalty += 10000;
+        if (box.b > padT + ph - 2) penalty += 10000;
+        for (const pb of placedBoxes) penalty += overlapArea(box, pb) * 20;
+        for (const db of dotBoxes) penalty += overlapArea(box, db) * 8;
+        if (penalty < bestPenalty) { bestPenalty = penalty; chosen = c; chosenBox = box; }
       }
-      const cl = chosen.align === 'center' ? chosen.tx - tw / 2 : (chosen.align === 'right' ? chosen.tx - tw : chosen.tx);
-      placedBoxes.push({ l: cl, r: cl + tw, t: chosen.ty - th + 3, b: chosen.ty + 3 });
+      placedBoxes.push(chosenBox);
 
+      const cl = chosen.align === 'center' ? chosen.tx - tw / 2 : (chosen.align === 'right' ? chosen.tx - tw : chosen.tx);
       ctx.textAlign = chosen.align;
-      ctx.fillStyle = '#ffffff';
-      ctx.globalAlpha = 0.86;
+      ctx.fillStyle = 'rgba(255,255,255,0.92)';
       ctx.fillRect(cl - 2, chosen.ty - 10, tw + 4, 14);
-      ctx.globalAlpha = 1;
       ctx.fillStyle = '#0f172a';
       ctx.fillText(text, chosen.tx, chosen.ty);
       ctx.restore();
