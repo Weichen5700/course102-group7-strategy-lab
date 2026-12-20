@@ -548,6 +548,38 @@ button, input, select { font: inherit; }
 }
 .legend-swatch.is-dashed { border-block-start-style: dashed; }
 
+.focus-brief-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 0.9rem;
+  background: #f8fafc;
+  border: 1px solid #cbd5e1;
+  border-inline-start: 4px solid var(--primary);
+  border-radius: 9px;
+  padding: 0.52rem 0.78rem;
+  margin-block-end: 0.55rem;
+  font-size: 0.8rem;
+  color: #1e293b;
+}
+.focus-brief-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+.mdd-mini-pill {
+  background: #fee2e2;
+  color: #991b1b;
+  font-weight: 800;
+  font-size: 0.74rem;
+  padding: 0.16rem 0.5rem;
+  border-radius: 99px;
+  white-space: nowrap;
+}
+.mdd-mini-pill.is-soft { background: #ffedd5; color: #9a3412; }
+.mdd-mini-pill.is-score { background: #dbeafe; color: #1e40af; }
+
 .canvas-box {
   position: relative;
   inline-size: 100%;
@@ -1122,6 +1154,9 @@ dialog h1 { margin-block-start: 0; font-size: 1.25rem; }
               </div>
             </div>
 
+            <!-- 即時策略說明 ＆ MDD 摘要列（滑過圖例 / 排行榜 / 落點圖即時連動） -->
+            <div class="focus-brief-bar" id="chartFocusSummaryBar" aria-live="polite"></div>
+
             <div class="canvas-box">
               <canvas id="mainCanvas" aria-label="投資策略績效互動圖表"></canvas>
               <div class="chart-tooltip" id="chartTooltip" hidden></div>
@@ -1432,9 +1467,11 @@ dialog h1 { margin-block-start: 0; font-size: 1.25rem; }
     <h1 id="ruleDialogTitle">📖 回測規則與課堂財表資料來源查核</h1>
     <div style="font-size:0.9rem;line-height:1.6;color:#1e293b;">
       <ul>
+        <li><strong>當年度最大回撤 MDD 怎麼算？</strong>：本系統在<strong>「每一個曆年內」依每日收盤價</strong>追蹤當年最高點到之後最低點的最大跌幅（例如 <code>2020</code> 年 <code>SPY</code> 雖然整年收漲 <code>+18.33%</code>，但盤中 <code>02-19 → 03-23</code> 曾重挫 <strong><code>-33.72%</code></strong>）。可直接看首頁<strong>「🌊 主測試：全部策略 × 逐年最大回撤 MDD 矩陣」</strong>，或把滑鼠<strong>滑過圖表／圓點／圖例</strong>即時查看說明與年度 MDD！</li>
         <li><strong>2026 截止日破案</strong>：課堂原表 2026 列（SPY <code>4.23%</code>、短債 <code>3.49%</code>、IEF <code>-1.05%</code>、GLD <code>-14.01%</code>）100% 吻合 <strong>2026-12-11 收盤 YTD</strong>；左側題目指定第七組至 <code>2026/11</code>（11/30 SPY 為 <code>+8.32%</code>）。下載之 <code>.md</code> 報告會完整保留原表並同時附上兩種口徑！</li>
         <li><strong>掛牌前代理來源</strong>：<code>0050</code>（2003/06 掛牌，已校正一拆四分割）2000–02 吻合加權價格指數；<code>T-Bill</code> 2008 起吻合 <code>BIL</code>；<code>IEF</code> 2000–02 吻合 <code>VFITX</code>；<code>PDBC</code> 2007–14 吻合 <code>DBC</code>；進階 <code>SPMO</code>（動能）／<code>SPLV</code>（低波）以 Ken French 因子與低波產業回溯。</li>
-        <li><strong>基本版 vs 進階版</strong>：基本版維持老師提供的 6 大標的，操作最單純；進階版額外開放 <code>QQQ</code>（科技攻擊箭頭）、<code>SPMO</code>（動能學派）、<code>SPLV</code>（低波學派）。</li>
+        <li><strong>基本版 vs 進階版</strong>：基本版維持老師提供的 6 大標的（<code>SPY / 0050 / 短債 / IEF / GLD / PDBC</code>）；進階版開放 <code>SPMO</code>（動能）、<code>QQQ</code>（美國高科技）、<code>SPLV</code>（美國大盤低波動）與三學派快速套用組合。</li>
+        <li><strong>動態攻勢賣出順序</strong>：割出非股票部位時，一律依抗跌順序 <code>短債 → 中債 → 黃金 → 商品</code> 賣出；選「打到 95%」會自動留下 5% 防禦底倉，回到高點後換回原本配比。</li>
       </ul>
     </div>
     <form method="dialog" style="text-align:end;margin-block-start:1rem;">
@@ -3519,6 +3556,8 @@ window.COURSE102_DATA = {"generatedAt":"2026-12-19","dates":["1999-12-31","2000-
   let scatterHitBoxes = [];
   let raceHitBoxes = [];
   let chartHitBounds = null;
+  let hoverScatterPlanId = null;
+  let hoverScatterPos = null;
 
   const $ = (id) => document.getElementById(id);
   const fmtUsd = (n) => '$' + Math.round(n).toLocaleString('en-US');
@@ -3774,9 +3813,10 @@ window.COURSE102_DATA = {"generatedAt":"2026-12-19","dates":["1999-12-31","2000-
 
     syncControlPanel();
 
-    // 圖表標題 + 互動圖例列
+    // 圖表標題 + 互動圖例列 + 即時策略說明＆MDD摘要條
     $('chartStrategyTitle').textContent = `目前聚焦：${sel.name}`;
     renderLegendBar();
+    renderFocusBriefBar(state.hoverPlanId || hoverScatterPlanId || state.selectedPlanId);
     drawMainChart();
 
     // 逐年結算（含當年度日線最大回撤 MDD！）
@@ -3796,6 +3836,32 @@ window.COURSE102_DATA = {"generatedAt":"2026-12-19","dates":["1999-12-31","2000-
     renderStrategyMddMatrix();
   }
 
+  function renderFocusBriefBar(planId) {
+    const bar = $('chartFocusSummaryBar');
+    if (!bar) return;
+    const res = state.results.find(r => r.planId === planId) || getSelectedResult();
+    const pObj = getAllActivePlans().find(p => p.id === res.planId) || state.customPlan;
+    const mVals = res.yearly.map(y => ({ yr: y.year, mdd: Number(y.mddPct || 0) }));
+    const avgMdd = mVals.reduce((a, b) => a + b.mdd, 0) / Math.max(1, mVals.length);
+    const worst = mVals.reduce((w, cur) => (cur.mdd < w.mdd ? cur : w), mVals[0] || { yr: '—', mdd: 0 });
+    bar.style.borderInlineStartColor = res.color;
+    bar.innerHTML = `
+      <div style="flex:1;min-inline-size:220px;line-height:1.45;">
+        <strong style="color:#0f172a;">
+          <span style="display:inline-block;inline-size:9px;block-size:9px;border-radius:50%;background:${res.color};margin-inline-end:4px;"></span>
+          ${res.shortName}
+        </strong>
+        <span style="color:#475569;">：${ENG.describeStrategyRule(pObj)}</span>
+      </div>
+      <div class="focus-brief-badges">
+        <span class="mdd-mini-pill">全期 MDD ${res.mddPct.toFixed(1)}%</span>
+        <span class="mdd-mini-pill is-soft">最慘 ${worst.yr}：${worst.mdd.toFixed(1)}%</span>
+        <span class="mdd-mini-pill is-soft">平均年 MDD ${avgMdd.toFixed(1)}%</span>
+        <span class="mdd-mini-pill is-score">戰力 ${res.score} 分</span>
+      </div>
+    `;
+  }
+
   function renderLegendBar() {
     const bar = $('chartLegendBar');
     $('legendToolbar').hidden = state.chartMode === 'scatter';
@@ -3803,7 +3869,7 @@ window.COURSE102_DATA = {"generatedAt":"2026-12-19","dates":["1999-12-31","2000-
       const isHidden = state.hiddenPlanIds.has(r.planId);
       const isFocus = r.planId === state.selectedPlanId;
       return `
-        <button type="button" class="legend-pill ${isFocus ? 'is-focused' : ''} ${isHidden ? 'is-hidden' : ''}" data-leg="${r.planId}" title="點擊顯示／隱藏；雙擊或點表格切換主聚焦">
+        <button type="button" class="legend-pill ${isFocus ? 'is-focused' : ''} ${isHidden ? 'is-hidden' : ''}" data-leg="${r.planId}" title="滑過看說明與 MDD；點擊顯示／隱藏">
           <span class="legend-swatch ${r.dashed ? 'is-dashed' : ''}" style="color:${r.color};"></span>
           <span>${r.shortName}</span>
           <span style="color:${r.color};font-weight:800;">${fmtWan(r.finalUsd)}</span>
@@ -3814,12 +3880,14 @@ window.COURSE102_DATA = {"generatedAt":"2026-12-19","dates":["1999-12-31","2000-
     for (const pill of bar.querySelectorAll('[data-leg]')) {
       const pid = pill.dataset.leg;
       pill.onmouseenter = () => {
+        renderFocusBriefBar(pid);
         if (state.hiddenPlanIds.has(pid)) return;
         state.hoverPlanId = pid;
         drawMainChart();
       };
       pill.onmouseleave = () => {
         state.hoverPlanId = null;
+        renderFocusBriefBar(state.selectedPlanId);
         drawMainChart();
       };
       pill.onclick = () => {
@@ -4033,6 +4101,19 @@ window.COURSE102_DATA = {"generatedAt":"2026-12-19","dates":["1999-12-31","2000-
     }).join('');
 
     for (const tr of tbody.querySelectorAll('tr.strat-row')) {
+      tr.onmouseenter = () => {
+        const pid = tr.dataset.pid;
+        renderFocusBriefBar(pid);
+        if (!state.hiddenPlanIds.has(pid) && state.chartMode !== 'scatter') {
+          state.hoverPlanId = pid;
+          drawMainChart();
+        }
+      };
+      tr.onmouseleave = () => {
+        state.hoverPlanId = null;
+        renderFocusBriefBar(state.selectedPlanId);
+        if (state.chartMode !== 'scatter') drawMainChart();
+      };
       tr.onclick = (e) => {
         const cloneBtn = e.target.closest('[data-clone]');
         if (cloneBtn) {
@@ -4105,6 +4186,8 @@ window.COURSE102_DATA = {"generatedAt":"2026-12-19","dates":["1999-12-31","2000-
     }).join('');
 
     for (const tr of body.querySelectorAll('[data-mdd-pid]')) {
+      tr.onmouseenter = () => renderFocusBriefBar(tr.dataset.mddPid);
+      tr.onmouseleave = () => renderFocusBriefBar(state.selectedPlanId);
       tr.onclick = () => {
         const pid = tr.dataset.mddPid;
         state.selectedPlanId = pid;
@@ -4152,9 +4235,29 @@ window.COURSE102_DATA = {"generatedAt":"2026-12-19","dates":["1999-12-31","2000-
     if (state.chartMode === 'scatter') {
       scatterHitBoxes = CHARTS.drawScatter(canvas, {
         results: state.results,
-        selectedPlanId: state.selectedPlanId,
+        selectedPlanId: hoverScatterPlanId || state.selectedPlanId,
         spyBenchmark: getSpyBenchmarkResult()
       });
+      if (hoverScatterPlanId) {
+        const hr = state.results.find(r => r.planId === hoverScatterPlanId);
+        const hp = getAllActivePlans().find(p => p.id === hoverScatterPlanId) || {};
+        if (hr) {
+          const mVals = hr.yearly.map(y => ({ yr: y.year, mdd: Number(y.mddPct || 0) }));
+          const avgMdd = mVals.reduce((a, b) => a + b.mdd, 0) / Math.max(1, mVals.length);
+          const worst = mVals.reduce((w, cur) => (cur.mdd < w.mdd ? cur : w), mVals[0] || { yr: '—', mdd: 0 });
+          tip.hidden = false;
+          tip.innerHTML =
+            `<div style="font-weight:800;color:#fde68a;margin-block-end:3px;">${hr.name}</div>` +
+            `<div style="font-size:0.75rem;color:#e2e8f0;margin-block-end:4px;">${ENG.describeStrategyRule(hp)}</div>` +
+            `<div style="display:flex;flex-wrap:wrap;gap:8px;font-size:0.75rem;border-block-start:1px solid rgba(255,255,255,0.2);padding-block-start:3px;">` +
+            `<span>期末 <strong>${fmtWan(hr.finalUsd)}</strong></span>` +
+            `<span>全期 MDD <strong style="color:#fca5a5;">${hr.mddPct.toFixed(1)}%</strong></span>` +
+            `<span>最慘 ${worst.yr} <strong style="color:#fca5a5;">${worst.mdd.toFixed(1)}%</strong></span>` +
+            `<span>平均年MDD <strong>${avgMdd.toFixed(1)}%</strong></span>` +
+            `</div>`;
+          return;
+        }
+      }
       tip.hidden = true;
       return;
     }
@@ -4173,12 +4276,22 @@ window.COURSE102_DATA = {"generatedAt":"2026-12-19","dates":["1999-12-31","2000-
     if (state.hoverIndex >= 0 && visibleResults.length && state.hoverIndex < visibleResults[0].chartDates.length) {
       const hi = state.hoverIndex;
       const dt = visibleResults[0].chartDates[hi];
+      const yrStr = dt.slice(0, 4);
+      const focusRes = visibleResults.find(r => r.planId === (state.hoverPlanId || state.selectedPlanId)) || visibleResults[0];
+      const focusPlan = getAllActivePlans().find(p => p.id === focusRes.planId) || {};
+      const focusYr = focusRes.yearly.find(y => y.rawYear === yrStr);
       const rowsHtml = visibleResults.slice(0, 6).map(r => {
         const val = state.chartMode === 'nav' ? fmtUsd(r.chartNav[hi]) : `${r.chartDd[hi]}%`;
-        return `<div style="display:flex;justify-content:space-between;gap:12px;"><span style="color:${r.color};">● ${r.shortName}</span><strong>${val}</strong></div>`;
+        const yrObj = r.yearly.find(y => y.rawYear === yrStr);
+        const yrMddTxt = yrObj ? ` <span style="color:#fca5a5;font-size:0.71rem;">(${yrStr}MDD ${Number(yrObj.mddPct).toFixed(1)}%)</span>` : '';
+        return `<div style="display:flex;justify-content:space-between;gap:10px;align-items:baseline;"><span style="color:${r.color};">● ${r.shortName}</span><span><strong>${val}</strong>${yrMddTxt}</span></div>`;
       }).join('');
+      const focusNote = `<div style="margin-block-start:4px;padding-block-start:4px;border-block-start:1px solid rgba(255,255,255,0.2);font-size:0.72rem;color:#cbd5e1;">` +
+        `<strong style="color:#fde68a;">${focusRes.shortName}：</strong>${ENG.describeStrategyRule(focusPlan)}` +
+        (focusYr ? `<br><span>${yrStr} 報酬 <strong>${fmtPct(focusYr.returnPct)}</strong> · 當年 MDD <strong style="color:#fca5a5;">${Number(focusYr.mddPct).toFixed(1)}%</strong> (${focusYr.mddPeakDate} → ${focusYr.mddTroughDate})</span>` : '') +
+        `</div>`;
       tip.hidden = false;
-      tip.innerHTML = `<div style="margin-block-end:3px;border-block-end:1px solid rgba(255,255,255,0.2);padding-block-end:2px;"><strong>📅 ${dt}</strong></div>${rowsHtml}`;
+      tip.innerHTML = `<div style="margin-block-end:3px;border-block-end:1px solid rgba(255,255,255,0.2);padding-block-end:2px;"><strong>📅 ${dt}</strong></div>${rowsHtml}${focusNote}`;
     } else {
       tip.hidden = true;
     }
@@ -5190,7 +5303,13 @@ window.COURSE102_DATA = {"generatedAt":"2026-12-19","dates":["1999-12-31","2000-
       const mx = e.clientX - rect.left, my = e.clientY - rect.top;
       if (state.chartMode === 'scatter') {
         const hit = scatterHitBoxes.find(h => Math.hypot(mx - h.x, my - h.y) <= h.r);
+        const nextId = hit ? hit.planId : null;
         canvas.style.cursor = hit ? 'pointer' : 'default';
+        if (nextId !== hoverScatterPlanId) {
+          hoverScatterPlanId = nextId;
+          renderFocusBriefBar(nextId || state.selectedPlanId);
+          drawMainChart();
+        }
         return;
       }
       if (!chartHitBounds) return;
@@ -5199,7 +5318,12 @@ window.COURSE102_DATA = {"generatedAt":"2026-12-19","dates":["1999-12-31","2000-
       state.hoverIndex = (ratio >= 0 && ratio <= 1) ? Math.round(ratio * (chartHitBounds.n - 1)) : -1;
       drawMainChart();
     });
-    canvas.addEventListener('mouseleave', () => { state.hoverIndex = -1; drawMainChart(); });
+    canvas.addEventListener('mouseleave', () => {
+      state.hoverIndex = -1;
+      hoverScatterPlanId = null;
+      renderFocusBriefBar(state.selectedPlanId);
+      drawMainChart();
+    });
     canvas.addEventListener('click', (e) => {
       if (state.chartMode !== 'scatter') return;
       const rect = canvas.getBoundingClientRect();

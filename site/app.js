@@ -72,6 +72,8 @@
   let scatterHitBoxes = [];
   let raceHitBoxes = [];
   let chartHitBounds = null;
+  let hoverScatterPlanId = null;
+  let hoverScatterPos = null;
 
   const $ = (id) => document.getElementById(id);
   const fmtUsd = (n) => '$' + Math.round(n).toLocaleString('en-US');
@@ -327,9 +329,10 @@
 
     syncControlPanel();
 
-    // 圖表標題 + 互動圖例列
+    // 圖表標題 + 互動圖例列 + 即時策略說明＆MDD摘要條
     $('chartStrategyTitle').textContent = `目前聚焦：${sel.name}`;
     renderLegendBar();
+    renderFocusBriefBar(state.hoverPlanId || hoverScatterPlanId || state.selectedPlanId);
     drawMainChart();
 
     // 逐年結算（含當年度日線最大回撤 MDD！）
@@ -349,6 +352,32 @@
     renderStrategyMddMatrix();
   }
 
+  function renderFocusBriefBar(planId) {
+    const bar = $('chartFocusSummaryBar');
+    if (!bar) return;
+    const res = state.results.find(r => r.planId === planId) || getSelectedResult();
+    const pObj = getAllActivePlans().find(p => p.id === res.planId) || state.customPlan;
+    const mVals = res.yearly.map(y => ({ yr: y.year, mdd: Number(y.mddPct || 0) }));
+    const avgMdd = mVals.reduce((a, b) => a + b.mdd, 0) / Math.max(1, mVals.length);
+    const worst = mVals.reduce((w, cur) => (cur.mdd < w.mdd ? cur : w), mVals[0] || { yr: '—', mdd: 0 });
+    bar.style.borderInlineStartColor = res.color;
+    bar.innerHTML = `
+      <div style="flex:1;min-inline-size:220px;line-height:1.45;">
+        <strong style="color:#0f172a;">
+          <span style="display:inline-block;inline-size:9px;block-size:9px;border-radius:50%;background:${res.color};margin-inline-end:4px;"></span>
+          ${res.shortName}
+        </strong>
+        <span style="color:#475569;">：${ENG.describeStrategyRule(pObj)}</span>
+      </div>
+      <div class="focus-brief-badges">
+        <span class="mdd-mini-pill">全期 MDD ${res.mddPct.toFixed(1)}%</span>
+        <span class="mdd-mini-pill is-soft">最慘 ${worst.yr}：${worst.mdd.toFixed(1)}%</span>
+        <span class="mdd-mini-pill is-soft">平均年 MDD ${avgMdd.toFixed(1)}%</span>
+        <span class="mdd-mini-pill is-score">戰力 ${res.score} 分</span>
+      </div>
+    `;
+  }
+
   function renderLegendBar() {
     const bar = $('chartLegendBar');
     $('legendToolbar').hidden = state.chartMode === 'scatter';
@@ -356,7 +385,7 @@
       const isHidden = state.hiddenPlanIds.has(r.planId);
       const isFocus = r.planId === state.selectedPlanId;
       return `
-        <button type="button" class="legend-pill ${isFocus ? 'is-focused' : ''} ${isHidden ? 'is-hidden' : ''}" data-leg="${r.planId}" title="點擊顯示／隱藏；雙擊或點表格切換主聚焦">
+        <button type="button" class="legend-pill ${isFocus ? 'is-focused' : ''} ${isHidden ? 'is-hidden' : ''}" data-leg="${r.planId}" title="滑過看說明與 MDD；點擊顯示／隱藏">
           <span class="legend-swatch ${r.dashed ? 'is-dashed' : ''}" style="color:${r.color};"></span>
           <span>${r.shortName}</span>
           <span style="color:${r.color};font-weight:800;">${fmtWan(r.finalUsd)}</span>
@@ -367,12 +396,14 @@
     for (const pill of bar.querySelectorAll('[data-leg]')) {
       const pid = pill.dataset.leg;
       pill.onmouseenter = () => {
+        renderFocusBriefBar(pid);
         if (state.hiddenPlanIds.has(pid)) return;
         state.hoverPlanId = pid;
         drawMainChart();
       };
       pill.onmouseleave = () => {
         state.hoverPlanId = null;
+        renderFocusBriefBar(state.selectedPlanId);
         drawMainChart();
       };
       pill.onclick = () => {
@@ -586,6 +617,19 @@
     }).join('');
 
     for (const tr of tbody.querySelectorAll('tr.strat-row')) {
+      tr.onmouseenter = () => {
+        const pid = tr.dataset.pid;
+        renderFocusBriefBar(pid);
+        if (!state.hiddenPlanIds.has(pid) && state.chartMode !== 'scatter') {
+          state.hoverPlanId = pid;
+          drawMainChart();
+        }
+      };
+      tr.onmouseleave = () => {
+        state.hoverPlanId = null;
+        renderFocusBriefBar(state.selectedPlanId);
+        if (state.chartMode !== 'scatter') drawMainChart();
+      };
       tr.onclick = (e) => {
         const cloneBtn = e.target.closest('[data-clone]');
         if (cloneBtn) {
@@ -658,6 +702,8 @@
     }).join('');
 
     for (const tr of body.querySelectorAll('[data-mdd-pid]')) {
+      tr.onmouseenter = () => renderFocusBriefBar(tr.dataset.mddPid);
+      tr.onmouseleave = () => renderFocusBriefBar(state.selectedPlanId);
       tr.onclick = () => {
         const pid = tr.dataset.mddPid;
         state.selectedPlanId = pid;
@@ -705,9 +751,29 @@
     if (state.chartMode === 'scatter') {
       scatterHitBoxes = CHARTS.drawScatter(canvas, {
         results: state.results,
-        selectedPlanId: state.selectedPlanId,
+        selectedPlanId: hoverScatterPlanId || state.selectedPlanId,
         spyBenchmark: getSpyBenchmarkResult()
       });
+      if (hoverScatterPlanId) {
+        const hr = state.results.find(r => r.planId === hoverScatterPlanId);
+        const hp = getAllActivePlans().find(p => p.id === hoverScatterPlanId) || {};
+        if (hr) {
+          const mVals = hr.yearly.map(y => ({ yr: y.year, mdd: Number(y.mddPct || 0) }));
+          const avgMdd = mVals.reduce((a, b) => a + b.mdd, 0) / Math.max(1, mVals.length);
+          const worst = mVals.reduce((w, cur) => (cur.mdd < w.mdd ? cur : w), mVals[0] || { yr: '—', mdd: 0 });
+          tip.hidden = false;
+          tip.innerHTML =
+            `<div style="font-weight:800;color:#fde68a;margin-block-end:3px;">${hr.name}</div>` +
+            `<div style="font-size:0.75rem;color:#e2e8f0;margin-block-end:4px;">${ENG.describeStrategyRule(hp)}</div>` +
+            `<div style="display:flex;flex-wrap:wrap;gap:8px;font-size:0.75rem;border-block-start:1px solid rgba(255,255,255,0.2);padding-block-start:3px;">` +
+            `<span>期末 <strong>${fmtWan(hr.finalUsd)}</strong></span>` +
+            `<span>全期 MDD <strong style="color:#fca5a5;">${hr.mddPct.toFixed(1)}%</strong></span>` +
+            `<span>最慘 ${worst.yr} <strong style="color:#fca5a5;">${worst.mdd.toFixed(1)}%</strong></span>` +
+            `<span>平均年MDD <strong>${avgMdd.toFixed(1)}%</strong></span>` +
+            `</div>`;
+          return;
+        }
+      }
       tip.hidden = true;
       return;
     }
@@ -726,12 +792,22 @@
     if (state.hoverIndex >= 0 && visibleResults.length && state.hoverIndex < visibleResults[0].chartDates.length) {
       const hi = state.hoverIndex;
       const dt = visibleResults[0].chartDates[hi];
+      const yrStr = dt.slice(0, 4);
+      const focusRes = visibleResults.find(r => r.planId === (state.hoverPlanId || state.selectedPlanId)) || visibleResults[0];
+      const focusPlan = getAllActivePlans().find(p => p.id === focusRes.planId) || {};
+      const focusYr = focusRes.yearly.find(y => y.rawYear === yrStr);
       const rowsHtml = visibleResults.slice(0, 6).map(r => {
         const val = state.chartMode === 'nav' ? fmtUsd(r.chartNav[hi]) : `${r.chartDd[hi]}%`;
-        return `<div style="display:flex;justify-content:space-between;gap:12px;"><span style="color:${r.color};">● ${r.shortName}</span><strong>${val}</strong></div>`;
+        const yrObj = r.yearly.find(y => y.rawYear === yrStr);
+        const yrMddTxt = yrObj ? ` <span style="color:#fca5a5;font-size:0.71rem;">(${yrStr}MDD ${Number(yrObj.mddPct).toFixed(1)}%)</span>` : '';
+        return `<div style="display:flex;justify-content:space-between;gap:10px;align-items:baseline;"><span style="color:${r.color};">● ${r.shortName}</span><span><strong>${val}</strong>${yrMddTxt}</span></div>`;
       }).join('');
+      const focusNote = `<div style="margin-block-start:4px;padding-block-start:4px;border-block-start:1px solid rgba(255,255,255,0.2);font-size:0.72rem;color:#cbd5e1;">` +
+        `<strong style="color:#fde68a;">${focusRes.shortName}：</strong>${ENG.describeStrategyRule(focusPlan)}` +
+        (focusYr ? `<br><span>${yrStr} 報酬 <strong>${fmtPct(focusYr.returnPct)}</strong> · 當年 MDD <strong style="color:#fca5a5;">${Number(focusYr.mddPct).toFixed(1)}%</strong> (${focusYr.mddPeakDate} → ${focusYr.mddTroughDate})</span>` : '') +
+        `</div>`;
       tip.hidden = false;
-      tip.innerHTML = `<div style="margin-block-end:3px;border-block-end:1px solid rgba(255,255,255,0.2);padding-block-end:2px;"><strong>📅 ${dt}</strong></div>${rowsHtml}`;
+      tip.innerHTML = `<div style="margin-block-end:3px;border-block-end:1px solid rgba(255,255,255,0.2);padding-block-end:2px;"><strong>📅 ${dt}</strong></div>${rowsHtml}${focusNote}`;
     } else {
       tip.hidden = true;
     }
@@ -1743,7 +1819,13 @@
       const mx = e.clientX - rect.left, my = e.clientY - rect.top;
       if (state.chartMode === 'scatter') {
         const hit = scatterHitBoxes.find(h => Math.hypot(mx - h.x, my - h.y) <= h.r);
+        const nextId = hit ? hit.planId : null;
         canvas.style.cursor = hit ? 'pointer' : 'default';
+        if (nextId !== hoverScatterPlanId) {
+          hoverScatterPlanId = nextId;
+          renderFocusBriefBar(nextId || state.selectedPlanId);
+          drawMainChart();
+        }
         return;
       }
       if (!chartHitBounds) return;
@@ -1752,7 +1834,12 @@
       state.hoverIndex = (ratio >= 0 && ratio <= 1) ? Math.round(ratio * (chartHitBounds.n - 1)) : -1;
       drawMainChart();
     });
-    canvas.addEventListener('mouseleave', () => { state.hoverIndex = -1; drawMainChart(); });
+    canvas.addEventListener('mouseleave', () => {
+      state.hoverIndex = -1;
+      hoverScatterPlanId = null;
+      renderFocusBriefBar(state.selectedPlanId);
+      drawMainChart();
+    });
     canvas.addEventListener('click', (e) => {
       if (state.chartMode !== 'scatter') return;
       const rect = canvas.getBoundingClientRect();

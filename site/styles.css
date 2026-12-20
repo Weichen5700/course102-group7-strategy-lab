@@ -541,6 +541,38 @@ button, input, select { font: inherit; }
 }
 .legend-swatch.is-dashed { border-block-start-style: dashed; }
 
+.focus-brief-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 0.9rem;
+  background: #f8fafc;
+  border: 1px solid #cbd5e1;
+  border-inline-start: 4px solid var(--primary);
+  border-radius: 9px;
+  padding: 0.52rem 0.78rem;
+  margin-block-end: 0.55rem;
+  font-size: 0.8rem;
+  color: #1e293b;
+}
+.focus-brief-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+.mdd-mini-pill {
+  background: #fee2e2;
+  color: #991b1b;
+  font-weight: 800;
+  font-size: 0.74rem;
+  padding: 0.16rem 0.5rem;
+  border-radius: 99px;
+  white-space: nowrap;
+}
+.mdd-mini-pill.is-soft { background: #ffedd5; color: #9a3412; }
+.mdd-mini-pill.is-score { background: #dbeafe; color: #1e40af; }
+
 .canvas-box {
   position: relative;
   inline-size: 100%;

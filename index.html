@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>102 課程第七組 &amp; 全組別 PK 投資戰情室｜簡報與動態攻勢回測</title>
-  <link rel="stylesheet" href="site/styles.css?v=20261220v11">
+  <link rel="stylesheet" href="site/styles.css?v=20261220v12">
 </head>
 <body>
   <header class="topbar">
@@ -294,6 +294,9 @@
                 <button type="button" class="btn" id="btnLegendAll" style="padding:0.2rem 0.5rem;font-size:0.74rem;">顯示全部</button>
               </div>
             </div>
+
+            <!-- 即時策略說明 ＆ MDD 摘要列（滑過圖例 / 排行榜 / 落點圖即時連動） -->
+            <div class="focus-brief-bar" id="chartFocusSummaryBar" aria-live="polite"></div>
 
             <div class="canvas-box">
               <canvas id="mainCanvas" aria-label="投資策略績效互動圖表"></canvas>
@@ -605,9 +608,11 @@
     <h1 id="ruleDialogTitle">📖 回測規則與課堂財表資料來源查核</h1>
     <div style="font-size:0.9rem;line-height:1.6;color:#1e293b;">
       <ul>
+        <li><strong>當年度最大回撤 MDD 怎麼算？</strong>：本系統在<strong>「每一個曆年內」依每日收盤價</strong>追蹤當年最高點到之後最低點的最大跌幅（例如 <code>2020</code> 年 <code>SPY</code> 雖然整年收漲 <code>+18.33%</code>，但盤中 <code>02-19 → 03-23</code> 曾重挫 <strong><code>-33.72%</code></strong>）。可直接看首頁<strong>「🌊 主測試：全部策略 × 逐年最大回撤 MDD 矩陣」</strong>，或把滑鼠<strong>滑過圖表／圓點／圖例</strong>即時查看說明與年度 MDD！</li>
         <li><strong>2026 截止日破案</strong>：課堂原表 2026 列（SPY <code>4.23%</code>、短債 <code>3.49%</code>、IEF <code>-1.05%</code>、GLD <code>-14.01%</code>）100% 吻合 <strong>2026-12-11 收盤 YTD</strong>；左側題目指定第七組至 <code>2026/11</code>（11/30 SPY 為 <code>+8.32%</code>）。下載之 <code>.md</code> 報告會完整保留原表並同時附上兩種口徑！</li>
         <li><strong>掛牌前代理來源</strong>：<code>0050</code>（2003/06 掛牌，已校正一拆四分割）2000–02 吻合加權價格指數；<code>T-Bill</code> 2008 起吻合 <code>BIL</code>；<code>IEF</code> 2000–02 吻合 <code>VFITX</code>；<code>PDBC</code> 2007–14 吻合 <code>DBC</code>；進階 <code>SPMO</code>（動能）／<code>SPLV</code>（低波）以 Ken French 因子與低波產業回溯。</li>
-        <li><strong>基本版 vs 進階版</strong>：基本版維持老師提供的 6 大標的，操作最單純；進階版額外開放 <code>QQQ</code>（科技攻擊箭頭）、<code>SPMO</code>（動能學派）、<code>SPLV</code>（低波學派）。</li>
+        <li><strong>基本版 vs 進階版</strong>：基本版維持老師提供的 6 大標的（<code>SPY / 0050 / 短債 / IEF / GLD / PDBC</code>）；進階版開放 <code>SPMO</code>（動能）、<code>QQQ</code>（美國高科技）、<code>SPLV</code>（美國大盤低波動）與三學派快速套用組合。</li>
+        <li><strong>動態攻勢賣出順序</strong>：割出非股票部位時，一律依抗跌順序 <code>短債 → 中債 → 黃金 → 商品</code> 賣出；選「打到 95%」會自動留下 5% 防禦底倉，回到高點後換回原本配比。</li>
       </ul>
     </div>
     <form method="dialog" style="text-align:end;margin-block-start:1rem;">
@@ -633,9 +638,9 @@
     </div>
   </dialog>
 
-  <script src="site/data.js?v=20261220v11"></script>
-  <script src="site/engine.js?v=20261220v11"></script>
-  <script src="site/charts.js?v=20261220v11"></script>
-  <script src="site/app.js?v=20261220v11"></script>
+  <script src="site/data.js?v=20261220v12"></script>
+  <script src="site/engine.js?v=20261220v12"></script>
+  <script src="site/charts.js?v=20261220v12"></script>
+  <script src="site/app.js?v=20261220v12"></script>
 </body>
 </html>
