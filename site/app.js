@@ -993,9 +993,10 @@
       const ext = useNov ? r.expanded_nov30 : r.expanded_dec11;
       const t = r.teacher;
       const is26 = r.year === 2026;
+      const isActive = r.year === state.histYear;
       const cell = (v) => `<td style="${heatBg(v)}">${v != null ? fmtPct(v) : '—'}</td>`;
-      return `<tr>
-        <th scope="row">${is26 ? (useNov ? '2026 (11/30)' : '2026 (12/11原表)') : r.year}</th>
+      return `<tr class="strat-row ${isActive ? 'is-selected' : ''}" data-pick-yr="${r.year}" style="${isActive ? 'outline:2px solid #1d4ed8;outline-offset:-2px;' : ''}">
+        <th scope="row">${isActive ? '▶ ' : ''}${is26 ? (useNov ? '2026 (11/30)' : '2026 (12/11原表)') : r.year}</th>
         ${cell(useNov && is26 ? ext.SPY : t.SPY)}
         ${cell(useNov && is26 ? ext.TW0050_TWD : t['0050'])}
         ${cell(useNov && is26 ? ext.TBILL : t.TBILL)}
@@ -1008,6 +1009,41 @@
         ${cell(ext.SPLV)}
       </tr>`;
     }).join('');
+
+    for (const tr of $('historyTableBody').querySelectorAll('[data-pick-yr]')) {
+      tr.onclick = () => {
+        state.histYear = Number(tr.dataset.pickYr);
+        renderHistory();
+      };
+    }
+
+    // 底部統計列（27年平均、最佳、最慘、勝率）
+    const colExtractors = [
+      r => (useNov && r.year === 2026) ? r.expanded_nov30.SPY : r.teacher.SPY,
+      r => (useNov && r.year === 2026) ? r.expanded_nov30.TW0050_TWD : r.teacher['0050'],
+      r => (useNov && r.year === 2026) ? r.expanded_nov30.TBILL : r.teacher.TBILL,
+      r => (useNov && r.year === 2026) ? r.expanded_nov30.IEF : r.teacher.IEF,
+      r => (useNov && r.year === 2026) ? r.expanded_nov30.PDBC : r.teacher.PDBC,
+      r => (useNov && r.year === 2026) ? r.expanded_nov30.GLD : r.teacher.GLD,
+      r => (useNov ? r.expanded_nov30 : r.expanded_dec11).TW0050_USD,
+      r => (useNov ? r.expanded_nov30 : r.expanded_dec11).QQQ,
+      r => (useNov ? r.expanded_nov30 : r.expanded_dec11).SPMO,
+      r => (useNov ? r.expanded_nov30 : r.expanded_dec11).SPLV
+    ];
+    const colStats = colExtractors.map(fn => {
+      const vals = DATA.annualTable.map(fn).filter(v => v != null && !Number.isNaN(v));
+      const avg = vals.reduce((a, b) => a + b, 0) / Math.max(1, vals.length);
+      const max = Math.max(...vals);
+      const min = Math.min(...vals);
+      const winPct = (vals.filter(v => v > 0).length / Math.max(1, vals.length)) * 100;
+      return { avg, max, min, winPct };
+    });
+    const statRow = (title, fn, bg) => `<tr style="background:${bg};font-weight:800;"><th scope="row" style="background:${bg};">${title}</th>${colStats.map(fn).join('')}</tr>`;
+    $('historyTableFoot').innerHTML =
+      statRow('27年平均', s => `<td style="color:${s.avg >= 0 ? '#15803d' : '#b91c1c'};">${fmtPct(s.avg)}</td>`, '#f1f5f9') +
+      statRow('最好一年', s => `<td style="color:#15803d;">${fmtPct(s.max)}</td>`, '#f0fdf4') +
+      statRow('最慘一年', s => `<td style="color:#b91c1c;">${fmtPct(s.min)}</td>`, '#fef2f2') +
+      statRow('上漲勝率', s => `<td style="color:#1e3a8a;">${s.winPct.toFixed(0)}%</td>`, '#eff6ff');
   }
 
   // =====================================================
@@ -1337,6 +1373,19 @@
 
     $('btnExportMd').onclick = exportMarkdownReport;
     $('btnExportCsv').onclick = exportCsvData;
+    $('btnExportAnnualCsv').onclick = () => {
+      const rows = [
+        ['年份', 'SPY_原表(%)', '0050_原表台幣(%)', '1-3月T-Bill_原表(%)', 'IEF_原表(%)', 'PDBC_原表(%)', 'GLD_原表(%)', '0050_USD含匯差(%)', 'QQQ_美國高科技(%)', 'SPMO_動能(%)', 'SPLV_低波動(%)']
+      ];
+      for (const r of DATA.annualTable) {
+        const t = r.teacher, e = r.expanded_dec11;
+        rows.push([r.year === 2026 ? '2026(原表12/11)' : r.year, t.SPY, t['0050'], t.TBILL, t.IEF, t.PDBC, t.GLD, e.TW0050_USD, e.QQQ, e.SPMO, e.SPLV]);
+      }
+      const n = DATA.annualTable.find(r => r.year === 2026).expanded_nov30;
+      rows.push(['2026(題目11/30)', n.SPY, n.TW0050_TWD, n.TBILL, n.IEF, n.PDBC, n.GLD, n.TW0050_USD, n.QQQ, n.SPMO, n.SPLV]);
+      const csvText = '\uFEFF' + rows.map(r => r.map(csvCell).join(',')).join('\r\n');
+      triggerDownload('2000_2026_各標的年度漲跌原始大表.csv', csvText, 'text/csv;charset=utf-8');
+    };
 
     const jsonDlg = $('jsonDialog');
     $('btnPreviewJson').onclick = () => {

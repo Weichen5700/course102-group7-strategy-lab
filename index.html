@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>102 課程第七組 &amp; 全組別 PK 投資戰情室｜簡報與動態攻勢回測</title>
-  <link rel="stylesheet" href="site/styles.css?v=20261220v8">
+  <link rel="stylesheet" href="site/styles.css?v=20261220v9">
 </head>
 <body>
   <header class="topbar">
@@ -511,26 +511,40 @@
         </div>
       </div>
 
-      <!-- 原始數據與學派卡片摺疊區（完整保留，不喧賓奪主） -->
-      <div class="card">
-        <details class="raw-data-drawer">
-          <summary>🗂️ 展開檢視：原始 2000–2026（27 年）課堂年度報酬色階明細表（完整保留）</summary>
-          <div tabindex="0" role="region" aria-label="2000至2026完整年度報酬明細表" class="table-wrapper" style="margin-block-start:0.75rem;">
-            <table>
-              <caption>左 6 欄保留課堂原始數據；右 4 欄擴充 0050(USD)、QQQ、SPMO、SPLV。</caption>
-              <thead>
-                <tr>
-                  <th>年份</th>
-                  <th>SPY</th><th>0050(台幣)</th><th>T-Bill</th><th>IEF</th><th>PDBC</th><th>GLD</th>
-                  <th>0050(USD)</th><th>QQQ(科技)</th><th>SPMO(動能)</th><th>SPLV(低波)</th>
-                </tr>
-              </thead>
-              <tbody id="historyTableBody"></tbody>
-            </table>
+      <!-- 直接展開：2000–2026（27 年）× 各標的年度漲跌大表 -->
+      <div class="card" id="bigAnnualTableCard">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">🗂️ 2000–2026（27 年）× 各標的年度漲跌大表</h2>
+            <div style="font-size:0.8rem;color:#64748b;">左 6 欄＝老師原始數據一字不刪；右 4 欄＝0050(USD 含匯差) ＋ QQQ / SPMO / SPLV。點任一年份會連動上方長條圖！</div>
           </div>
-        </details>
+          <button type="button" class="btn btn-primary" id="btnExportAnnualCsv" style="font-size:0.78rem;padding:0.32rem 0.68rem;">📥 下載這張 27 年大表 (CSV)</button>
+        </div>
+        <div tabindex="0" role="region" aria-label="2000至2026完整年度報酬明細表" class="table-wrapper" style="max-block-size:640px;">
+          <table>
+            <caption>單位：%（綠底漲、紅底跌，顏色越深漲跌幅越大；底部附 27 年平均、最佳、最慘與勝率）</caption>
+            <thead>
+              <tr>
+                <th>年份</th>
+                <th>SPY<br><small>原表美股</small></th>
+                <th>0050<br><small>原表台幣</small></th>
+                <th>1-3月T-Bill<br><small>原表短債</small></th>
+                <th>IEF<br><small>原表中債</small></th>
+                <th>PDBC<br><small>原表商品</small></th>
+                <th>GLD<br><small>原表黃金</small></th>
+                <th>0050(USD)<br><small>含匯差</small></th>
+                <th>QQQ<br><small>美國高科技</small></th>
+                <th>SPMO<br><small>動能</small></th>
+                <th>SPLV<br><small>低波動</small></th>
+              </tr>
+            </thead>
+            <tbody id="historyTableBody"></tbody>
+            <tfoot id="historyTableFoot"></tfoot>
+          </table>
+        </div>
       </div>
 
+      <!-- 學派卡片與全組別總表摺疊區 -->
       <div class="card">
         <details class="raw-data-drawer">
           <summary>🧭 展開檢視：各標的學派標籤與先前研究體會卡片</summary>
@@ -585,9 +599,9 @@
     </div>
   </dialog>
 
-  <script src="site/data.js?v=20261220v8"></script>
-  <script src="site/engine.js?v=20261220v8"></script>
-  <script src="site/charts.js?v=20261220v8"></script>
-  <script src="site/app.js?v=20261220v8"></script>
+  <script src="site/data.js?v=20261220v9"></script>
+  <script src="site/engine.js?v=20261220v9"></script>
+  <script src="site/charts.js?v=20261220v9"></script>
+  <script src="site/app.js?v=20261220v9"></script>
 </body>
 </html>
