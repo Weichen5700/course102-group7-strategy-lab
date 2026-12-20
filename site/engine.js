@@ -1115,7 +1115,7 @@
       {
         id: 'p_adv_gold_splv_static',
         tier: 'advanced',
-        shortName: '無債金+低波(靜態)',
+        shortName: '無債金波(靜態)',
         name: '無債黃金低波（30/30/金20/SPLV20 · 靜態）',
         category: '進階學派（低波取代債券）',
         color: '#0f766e',
@@ -1128,7 +1128,7 @@
       {
         id: 'p_adv_gold_splv_qqq',
         tier: 'advanced',
-        shortName: '無債金+低波→攻QQQ',
+        shortName: '無債金波→QQQ',
         name: '★ 無債黃金低波攻勢（30/30/金20/SPLV20 → 攻QQQ）',
         category: '進階學派（低波取代債券）',
         color: '#b45309',
