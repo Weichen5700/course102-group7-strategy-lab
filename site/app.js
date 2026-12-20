@@ -49,7 +49,9 @@
         dropPct: 28,
         cutDefensePct: 100,
         buyTarget: 'pro_rata',
-        exitMode: 'prev_peak'
+        exitMode: 'prev_peak',
+        entryStyle: 'all_in',
+        pacing: { ...ENG.DEFAULT_PACING }
       }
     },
     selectedPlanId: 'p_live_custom',
@@ -102,9 +104,9 @@
   }
 
   function applyCompactLegendPreset() {
-    // 精簡顯示 4 條最關鍵的線，避免一開畫面線太多看不清楚！
+    // 精簡顯示關鍵對照線（含黃金王牌一次打完 vs 分批 10 份制），避免畫面線太多看不清楚！
     state.hiddenPlanIds.clear();
-    const keep = new Set(['p_live_custom', 'p_spy100', 'p_0050_100', 'p_gold_king']);
+    const keep = new Set(['p_live_custom', 'p_spy100', 'p_0050_100', 'p_gold_king', 'p_gold_staged10']);
     if (state.advancedMode) {
       keep.add('p_mom_qqq_attack');
       keep.add('p_adv_tri_dragon');
@@ -487,6 +489,29 @@
     for (const btn of document.querySelectorAll('[data-cut-chip]')) {
       btn.setAttribute('aria-pressed', String(Number(btn.dataset.cutChip) === Number(atk.cutDefensePct)));
     }
+    const curStyle = atk.entryStyle === 'staged_10' ? 'staged_10' : 'all_in';
+    for (const btn of document.querySelectorAll('[data-entry-style]')) {
+      const pressed = btn.dataset.entryStyle === curStyle;
+      btn.setAttribute('aria-pressed', String(pressed));
+    }
+    const stagedBox = $('stagedConfigBox');
+    stagedBox.hidden = curStyle !== 'staged_10';
+    const pc = ENG.normalizePacing(atk.pacing);
+    $('inpPacingFirst').value = pc.firstUnits;
+    $('inpPacingCooldown').value = pc.cooldownTradingDays;
+    $('inpPacingMaxUnits').value = pc.maxDeployUnits;
+    $('inpPacingNearHigh').value = pc.nearHighStopPct;
+    $('inpPacingDropStep').value = pc.deepDropStepPct;
+    $('inpPacingDropUnits').value = pc.deepDropUnits;
+    $('inpPacingSideUnits').value = pc.sidewaysUnits;
+    $('inpPacingRightReb').value = pc.rightReboundPct;
+    $('inpPacingRightUnits').value = pc.rightUnits;
+    $('chkPacingMa60').checked = pc.requireAboveMa60;
+    const keepUnits = pc.totalUnits - pc.maxDeployUnits;
+    $('stagedPacingHint').innerHTML =
+      `預設：觸發時先打 <strong>${pc.firstUnits}/10 份</strong> → 每 <strong>${pc.cooldownTradingDays} 交易日</strong>檢視（深跌 -${pc.deepDropStepPct}% 補 ${pc.deepDropUnits} 份／橫盤補 ${pc.sidewaysUnits} 份／反彈 +${pc.rightReboundPct}%${pc.requireAboveMa60 ? '＋MA60' : ''} 補 ${pc.rightUnits} 份），` +
+      (keepUnits > 0 ? `<strong>留 ${keepUnits} 份底倉</strong>` : '最高打滿 10 份') +
+      (pc.nearHighStopPct > 0 ? `，距前高 ${pc.nearHighStopPct}% 內停手。` : '。');
 
     const customRes = state.results.find(r => r.planId === 'p_live_custom');
     const atkCount = customRes ? customRes.trades.filter(t => t.type === 'attack').length : 0;
@@ -736,7 +761,9 @@
       dropPct: Number(src.attack?.dropPct || 28),
       cutDefensePct: Number(src.attack?.cutDefensePct || 100),
       buyTarget: src.attack?.buyTarget || 'pro_rata',
-      exitMode: src.attack?.exitMode || 'prev_peak'
+      exitMode: src.attack?.exitMode || 'prev_peak',
+      entryStyle: src.attack?.entryStyle === 'staged_10' ? 'staged_10' : 'all_in',
+      pacing: ENG.normalizePacing(src.attack?.pacing)
     };
     state.selectedPlanId = 'p_live_custom';
     state.hiddenPlanIds.delete('p_live_custom');
@@ -1348,6 +1375,12 @@
       `- **投入本金**：${fmtUsd(sel.totalInvested)}（期初 ${fmtUsd(state.initialCapital)}，每年追加 ${fmtUsd(state.annualAddition)}）`,
       `- **聚焦策略**：**${sel.name}**（綜合戰力分數：**${sel.score} 分**）`,
       `- **白話策略說明**：${ENG.describeStrategyRule(planObj)}`,
+      ...(planObj.attack?.enabled && planObj.attack?.entryStyle === 'staged_10' ? (() => {
+        const pc = ENG.normalizePacing(planObj.attack.pacing);
+        return [
+          `- **分批 10 份制參數**：首槍 \`${pc.firstUnits}/10\` 份｜冷卻 \`${pc.cooldownTradingDays}\` 交易日｜再跌 \`${pc.deepDropStepPct}%\` 補 \`${pc.deepDropUnits}\` 份｜橫盤微加 \`${pc.sidewaysUnits}\` 份｜反彈 \`+${pc.rightReboundPct}%\`${pc.requireAboveMa60 ? '（需站上 `MA60` 季線）' : ''} 補 \`${pc.rightUnits}\` 份｜最多打 \`${pc.maxDeployUnits}/10\` 份（留 \`${pc.totalUnits - pc.maxDeployUnits}\` 份底倉）｜距前高 \`${pc.nearHighStopPct}%\` 內停手`
+        ];
+      })() : []),
       ``,
       `### 目前自訂／聚焦策略實際投入比例（自動配平為 100%）`,
       (() => {
@@ -1508,8 +1541,25 @@
         '觸發跌幅(%)', focusAtk.enabled ? -Number(focusAtk.dropPct || 0) : '—',
         '割防禦比例(%)', focusAtk.enabled ? Number(focusAtk.cutDefensePct || 0) : '—',
         '轉買標的', focusAtk.enabled ? (targetNameMap[focusAtk.buyTarget] || focusAtk.buyTarget) : '—',
-        '收割條件', focusAtk.enabled ? (exitNameMap[focusAtk.exitMode] || focusAtk.exitMode) : '—'
+        '收割條件', focusAtk.enabled ? (exitNameMap[focusAtk.exitMode] || focusAtk.exitMode) : '—',
+        '進場節奏', focusAtk.enabled ? (focusAtk.entryStyle === 'staged_10' ? '分批10份制' : '一次打完') : '—'
       ],
+      ...(focusAtk.enabled && focusAtk.entryStyle === 'staged_10' ? (() => {
+        const pc = ENG.normalizePacing(focusAtk.pacing);
+        return [[
+          '分批10份制參數',
+          '首槍份數', pc.firstUnits,
+          '冷卻交易日', pc.cooldownTradingDays,
+          '再跌門檻(%)', pc.deepDropStepPct,
+          '深跌補份', pc.deepDropUnits,
+          '橫盤補份', pc.sidewaysUnits,
+          '右側反彈(%)', pc.rightReboundPct,
+          '右側補份', pc.rightUnits,
+          '需站上MA60', pc.requireAboveMa60 ? '是' : '否',
+          '上限份數', pc.maxDeployUnits,
+          '近高停手(%)', pc.nearHighStopPct
+        ]];
+      })() : []),
       ...(sel.dcaSummary ? [
         ['定期定額現金墊(USD)', sel.dcaSummary.cashFloorUsd, '分批總池(USD)', sel.dcaSummary.dcaPoolUsd, '預計期數(月)', sel.dcaSummary.plannedMonths, '買完本金期數', sel.dcaSummary.principalMonths, '後續月息滾入期數', sel.dcaSummary.interestReinvestMonths, '平常每期(USD)', sel.dcaSummary.baseMonthlyUsd, '加速每期(USD)', sel.dcaSummary.boostMonthlyUsd]
       ] : []),
@@ -1519,7 +1569,7 @@
         '策略代碼', '策略名稱', '版本', '投資方式', '再平衡',
         'SPY(%)', '0050(%)', 'T-Bill(%)', 'IEF(%)', 'GLD(%)', 'PDBC(%)', 'QQQ(%)', 'SPMO(%)', 'SPLV(%)',
         '現金墊(USD)', '預計期數', '實際期數', '平常每期(USD)', '加速每期(USD)',
-        '啟用攻勢', '監控訊號', '觸發跌幅(%)', '割防禦(%)', '轉買標的', '收割條件',
+        '啟用攻勢', '監控訊號', '觸發跌幅(%)', '割防禦(%)', '轉買標的', '收割條件', '進場節奏',
         '戰力分', '總投入美金', '期末實拿美金', '淨利美金', '較純SPY差額', '總報酬(%)', '年化CAGR(%)', '最大回撤MDD(%)', '夏普', '卡瑪', '攻擊次數', '白話策略說明'
       ]
     ];
@@ -1541,6 +1591,7 @@
         atk.enabled ? Number(atk.cutDefensePct || 0) : '',
         atk.enabled ? (targetNameMap[atk.buyTarget] || atk.buyTarget) : '',
         atk.enabled ? (exitNameMap[atk.exitMode] || atk.exitMode) : '',
+        atk.enabled ? (atk.entryStyle === 'staged_10' ? '分批10份制' : '一次打完') : '',
         r.score, r.totalInvested, r.finalUsd, r.netProfitUsd, r.finalUsd - spy.finalUsd,
         r.totalReturnPct, r.cagrPct, r.mddPct, r.sharpe, r.calmar,
         r.trades.filter(t => t.type === 'attack').length,
@@ -1771,6 +1822,36 @@
         renderLab();
       };
     }
+    for (const btn of document.querySelectorAll('[data-entry-style]')) {
+      btn.onclick = () => {
+        state.customPlan.attack.enabled = true;
+        state.customPlan.attack.entryStyle = btn.dataset.entryStyle === 'staged_10' ? 'staged_10' : 'all_in';
+        if (!state.customPlan.attack.pacing) state.customPlan.attack.pacing = { ...ENG.DEFAULT_PACING };
+        state.selectedPlanId = 'p_live_custom';
+        recomputeAll(false);
+        renderLab();
+      };
+    }
+    const updatePacingField = (key, raw, isBool = false) => {
+      const cur = ENG.normalizePacing(state.customPlan.attack.pacing);
+      cur[key] = isBool ? Boolean(raw) : Number(raw);
+      state.customPlan.attack.pacing = ENG.normalizePacing(cur);
+      state.customPlan.attack.enabled = true;
+      state.customPlan.attack.entryStyle = 'staged_10';
+      state.selectedPlanId = 'p_live_custom';
+      recomputeAll(false);
+      renderLab();
+    };
+    $('inpPacingFirst').onchange = (e) => updatePacingField('firstUnits', e.target.value);
+    $('inpPacingCooldown').onchange = (e) => updatePacingField('cooldownTradingDays', e.target.value);
+    $('inpPacingMaxUnits').onchange = (e) => updatePacingField('maxDeployUnits', e.target.value);
+    $('inpPacingNearHigh').onchange = (e) => updatePacingField('nearHighStopPct', e.target.value);
+    $('inpPacingDropStep').onchange = (e) => updatePacingField('deepDropStepPct', e.target.value);
+    $('inpPacingDropUnits').onchange = (e) => updatePacingField('deepDropUnits', e.target.value);
+    $('inpPacingSideUnits').onchange = (e) => updatePacingField('sidewaysUnits', e.target.value);
+    $('inpPacingRightReb').onchange = (e) => updatePacingField('rightReboundPct', e.target.value);
+    $('inpPacingRightUnits').onchange = (e) => updatePacingField('rightUnits', e.target.value);
+    $('chkPacingMa60').onchange = (e) => updatePacingField('requireAboveMa60', e.target.checked, true);
     $('selBuyTarget').onchange = (e) => { state.customPlan.attack.buyTarget = e.target.value; state.selectedPlanId = 'p_live_custom'; recomputeAll(false); renderLab(); };
     $('selExitMode').onchange = (e) => { state.customPlan.attack.exitMode = e.target.value; state.selectedPlanId = 'p_live_custom'; recomputeAll(false); renderLab(); };
 

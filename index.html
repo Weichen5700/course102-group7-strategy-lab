@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>102 課程第七組 &amp; 全組別 PK 投資戰情室｜簡報與動態攻勢回測</title>
-  <link rel="stylesheet" href="site/styles.css?v=20261220v12">
+  <link rel="stylesheet" href="site/styles.css?v=20261220v13">
 </head>
 <body>
   <header class="topbar">
@@ -219,7 +219,63 @@
                 <button type="button" class="chip" data-cut-chip="95">打到 95%（留5%）</button>
                 <button type="button" class="chip" data-cut-chip="100">全部 100%</button>
               </div>
-              <div id="defenseSellHint" style="font-size:0.77rem;color:#78350f;background:rgba(255,255,255,0.72);padding:0.35rem 0.55rem;border-radius:6px;margin-block-end:0.35rem;"></div>
+              <div id="defenseSellHint" style="font-size:0.77rem;color:#78350f;background:rgba(255,255,255,0.72);padding:0.35rem 0.55rem;border-radius:6px;margin-block-end:0.45rem;"></div>
+
+              <div style="font-size:0.8rem;font-weight:800;color:#78350f;">③ 進場節奏（實務分批 vs 一次梭哈）</div>
+              <div class="chip-row" role="group" aria-label="動態攻勢進場節奏">
+                <button type="button" class="chip" data-entry-style="all_in" aria-pressed="true" aria-controls="stagedConfigBox">一次打完（原本）</button>
+                <button type="button" class="chip" data-entry-style="staged_10" aria-pressed="false" aria-controls="stagedConfigBox">分批 10 份制（實務階梯）</button>
+              </div>
+              <div id="stagedConfigBox" class="staged-config-box" hidden>
+                <div style="font-size:0.75rem;color:#7c2d12;font-weight:700;margin-block-end:0.42rem;">
+                  把可割防禦額度切成 <strong>10 份</strong>，首槍進場後進入觀察期，再依盤勢分批加碼：
+                </div>
+                <div class="staged-grid">
+                  <label class="field-label" for="inpPacingFirst">
+                    首槍先打幾份
+                    <input type="number" id="inpPacingFirst" min="1" max="10" step="1" value="3">
+                  </label>
+                  <label class="field-label" for="inpPacingCooldown">
+                    冷卻觀察 (交易日)
+                    <input type="number" id="inpPacingCooldown" min="5" max="63" step="1" value="21">
+                  </label>
+                  <label class="field-label" for="inpPacingMaxUnits">
+                    最多打幾份 (留底倉)
+                    <input type="number" id="inpPacingMaxUnits" min="1" max="10" step="1" value="9">
+                  </label>
+                  <label class="field-label" for="inpPacingNearHigh">
+                    距前高 % 內停手
+                    <input type="number" id="inpPacingNearHigh" min="0" max="20" step="1" value="5">
+                  </label>
+                  <label class="field-label" for="inpPacingDropStep">
+                    再深跌門檻 (%)
+                    <input type="number" id="inpPacingDropStep" min="2" max="25" step="1" value="8">
+                  </label>
+                  <label class="field-label" for="inpPacingDropUnits">
+                    深跌補幾份
+                    <input type="number" id="inpPacingDropUnits" min="1" max="6" step="1" value="3">
+                  </label>
+                  <label class="field-label" for="inpPacingSideUnits">
+                    橫盤微加幾份
+                    <input type="number" id="inpPacingSideUnits" min="0" max="4" step="1" value="1">
+                  </label>
+                  <label class="field-label" for="inpPacingRightReb">
+                    右側反彈門檻 (%)
+                    <input type="number" id="inpPacingRightReb" min="4" max="30" step="1" value="12">
+                  </label>
+                </div>
+                <div class="staged-grid" style="margin-block-start:0.35rem;align-items:end;">
+                  <label class="field-label" for="inpPacingRightUnits">
+                    右側加速補幾份
+                    <input type="number" id="inpPacingRightUnits" min="1" max="6" step="1" value="2">
+                  </label>
+                  <label class="staged-check" for="chkPacingMa60">
+                    <input type="checkbox" id="chkPacingMa60" checked>
+                    <span>右側需站上 MA60 季線</span>
+                  </label>
+                </div>
+                <div id="stagedPacingHint" style="font-size:0.73rem;color:#9a3412;margin-block-start:0.42rem;line-height:1.45;"></div>
+              </div>
 
               <!-- 進階微調摺疊，保持預設極度清爽 -->
               <details class="advanced-drawer" id="attackAdvancedDrawer">
@@ -613,6 +669,7 @@
         <li><strong>掛牌前代理來源</strong>：<code>0050</code>（2003/06 掛牌，已校正一拆四分割）2000–02 吻合加權價格指數；<code>T-Bill</code> 2008 起吻合 <code>BIL</code>；<code>IEF</code> 2000–02 吻合 <code>VFITX</code>；<code>PDBC</code> 2007–14 吻合 <code>DBC</code>；進階 <code>SPMO</code>（動能）／<code>SPLV</code>（低波）以 Ken French 因子與低波產業回溯。</li>
         <li><strong>基本版 vs 進階版</strong>：基本版維持老師提供的 6 大標的（<code>SPY / 0050 / 短債 / IEF / GLD / PDBC</code>）；進階版開放 <code>SPMO</code>（動能）、<code>QQQ</code>（美國高科技）、<code>SPLV</code>（美國大盤低波動）與三學派快速套用組合。</li>
         <li><strong>動態攻勢賣出順序</strong>：割出非股票部位時，一律依抗跌順序 <code>短債 → 中債 → 黃金 → 商品</code> 賣出；選「打到 95%」會自動留下 5% 防禦底倉，回到高點後換回原本配比。</li>
+        <li><strong>分批 10 份制（實務階梯）</strong>：把可割防禦額度切成 10 份。跌達門檻先打 <code>3</code> 份試探，進入 <code>21</code> 交易日（約 1 個月）冷卻觀察期；之後滿月檢視——較前筆再跌 <code>8%</code> 補 <code>3</code> 份、原地橫盤微加 <code>1</code> 份、距低點反彈 <code>12%</code>（預設需站上 <code>MA60</code> 季線防熊市假反彈）加速補 <code>2</code> 份。預設最多打 <code>9</code> 份留 <code>1</code> 份底倉，距前高 <code>5%</code> 內停手不追高，回到前高即收割歸隊。</li>
       </ul>
     </div>
     <form method="dialog" style="text-align:end;margin-block-start:1rem;">
@@ -638,9 +695,9 @@
     </div>
   </dialog>
 
-  <script src="site/data.js?v=20261220v12"></script>
-  <script src="site/engine.js?v=20261220v12"></script>
-  <script src="site/charts.js?v=20261220v12"></script>
-  <script src="site/app.js?v=20261220v12"></script>
+  <script src="site/data.js?v=20261220v13"></script>
+  <script src="site/engine.js?v=20261220v13"></script>
+  <script src="site/charts.js?v=20261220v13"></script>
+  <script src="site/app.js?v=20261220v13"></script>
 </body>
 </html>

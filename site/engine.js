@@ -8,6 +8,56 @@
   const DEFENSE_ORDER = ['TBILL', 'IEF', 'GLD', 'PDBC', 'SPLV'];
   const EQUITY_SET = new Set(['SPY', 'TW0050_USD', 'TW0050_TWD', 'QQQ', 'SPMO', 'SPLV']);
 
+  const DEFAULT_PACING = {
+    totalUnits: 10,
+    maxDeployUnits: 9,
+    firstUnits: 3,
+    cooldownTradingDays: 21,
+    deepDropStepPct: 8,
+    deepDropUnits: 3,
+    sidewaysUnits: 1,
+    rightReboundPct: 12,
+    requireAboveMa60: true,
+    rightUnits: 2,
+    nearHighStopPct: 5
+  };
+
+  function normalizePacing(raw) {
+    const r = raw || {};
+    const totalUnits = Math.max(2, Math.min(20, Math.round(Number(r.totalUnits ?? DEFAULT_PACING.totalUnits) || 10)));
+    const maxDeployUnits = Math.max(1, Math.min(totalUnits, Math.round(Number(r.maxDeployUnits ?? DEFAULT_PACING.maxDeployUnits) || totalUnits)));
+    const firstUnits = Math.max(1, Math.min(maxDeployUnits, Math.round(Number(r.firstUnits ?? DEFAULT_PACING.firstUnits) || 1)));
+    const cooldownTradingDays = Math.max(1, Math.min(126, Math.round(Number(r.cooldownTradingDays ?? DEFAULT_PACING.cooldownTradingDays) || 21)));
+    const deepDropStepPct = Math.max(1, Math.min(30, Number(r.deepDropStepPct ?? DEFAULT_PACING.deepDropStepPct) || 8));
+    const deepDropUnits = Math.max(1, Math.min(totalUnits, Math.round(Number(r.deepDropUnits ?? DEFAULT_PACING.deepDropUnits) || 3)));
+    const sidewaysUnits = Math.max(0, Math.min(totalUnits, Math.round(Number(r.sidewaysUnits ?? DEFAULT_PACING.sidewaysUnits) ?? 1)));
+    const rightReboundPct = Math.max(2, Math.min(40, Number(r.rightReboundPct ?? DEFAULT_PACING.rightReboundPct) || 12));
+    const requireAboveMa60 = r.requireAboveMa60 !== undefined ? Boolean(r.requireAboveMa60) : DEFAULT_PACING.requireAboveMa60;
+    const rightUnits = Math.max(1, Math.min(totalUnits, Math.round(Number(r.rightUnits ?? DEFAULT_PACING.rightUnits) || 2)));
+    const nearHighStopPct = Math.max(0, Math.min(25, Number(r.nearHighStopPct ?? DEFAULT_PACING.nearHighStopPct) ?? 5));
+    return {
+      totalUnits,
+      maxDeployUnits,
+      firstUnits,
+      cooldownTradingDays,
+      deepDropStepPct,
+      deepDropUnits,
+      sidewaysUnits,
+      rightReboundPct,
+      requireAboveMa60,
+      rightUnits,
+      nearHighStopPct
+    };
+  }
+
+  function isAboveMa60(arr, idx) {
+    const start = Math.max(0, idx - 59);
+    let sum = 0;
+    const count = idx - start + 1;
+    for (let k = start; k <= idx; k++) sum += arr[k];
+    return count > 0 ? arr[idx] >= (sum / count) * (1 - 1e-9) : true;
+  }
+
   function resolveKey(key, useTwd0050) {
     if (key === 'TW0050_USD' && useTwd0050) return 'TW0050_TWD';
     return key;
@@ -154,6 +204,8 @@
     const dropThresh = Number(atk.dropPct || 30) / 100;
     const cutFrac = Math.min(1.0, Math.max(0.05, Number(atk.cutDefensePct || 100) / 100));
     const exitMode = atk.exitMode || 'prev_peak';
+    const isStaged = atk.entryStyle === 'staged_10';
+    const pacing = normalizePacing(atk.pacing);
     const isDual = atk.signalMode === 'dual' && activeKeys.includes('TW0050_USD') && rawW.TW0050_USD > 0 && activeKeys.includes('SPY') && rawW.SPY > 0;
 
     // 單引擎狀態
@@ -161,11 +213,15 @@
     let singleRunPeak = spyArr[sIdx];
     let singleCyclePeak = spyArr[sIdx];
     let singleCycleLow = spyArr[sIdx];
+    let singleBudgetUsd = 0;
+    let singleUnits = 0;
+    let singleLastStep = -9999;
+    let singleLastEntryPrice = 0;
 
     // 雙引擎狀態 (SPY & 0050 各自監控)
     const dualEngines = [
-      { label: '美股 SPY', key: 'SPY', arr: spyArr, pos: activeKeys.indexOf('SPY'), active: false, peak: spyArr[sIdx], cyclePeak: 0, low: 0 },
-      { label: '台股 0050', key: 'TW0050_USD', arr: twArr, pos: activeKeys.indexOf('TW0050_USD'), active: false, peak: twArr[sIdx], cyclePeak: 0, low: 0 }
+      { label: '美股 SPY', key: 'SPY', arr: spyArr, pos: activeKeys.indexOf('SPY'), active: false, peak: spyArr[sIdx], cyclePeak: 0, low: 0, budgetUsd: 0, units: 0, lastStep: -9999, lastEntryPrice: 0 },
+      { label: '台股 0050', key: 'TW0050_USD', arr: twArr, pos: activeKeys.indexOf('TW0050_USD'), active: false, peak: twArr[sIdx], cyclePeak: 0, low: 0, budgetUsd: 0, units: 0, lastStep: -9999, lastEntryPrice: 0 }
     ];
 
     for (let step = 1; step < len; step++) {
@@ -285,9 +341,58 @@
         }
       }
 
-      // 2B. 神龍擺尾動態攻擊狀態機
+      // 2B. 神龍擺尾動態攻擊狀態機（支援一次打完 all_in 與分批 10 份制 staged_10）
       let anyAttackActive = false;
       if (atkEnabled) {
+        const sellFromDefense = (amt) => {
+          let rem = amt;
+          let sold = 0;
+          for (const di of defOrderIdx) {
+            if (rem <= 0) break;
+            const sell = Math.min(holdings[di], rem);
+            holdings[di] -= sell;
+            sold += sell;
+            rem -= sell;
+          }
+          return sold;
+        };
+        const getCurrDef = () => {
+          let d = 0;
+          for (const di of defOrderIdx) d += holdings[di];
+          return d;
+        };
+        const checkStagedStep = (sVal, cyclePeak, cycleLow, lastStep, lastEntryPrice, unitsDeployed, arr) => {
+          if (unitsDeployed >= pacing.maxDeployUnits) return null;
+          if (step - lastStep < pacing.cooldownTradingDays) return null;
+          const ddFromPeak = sVal / cyclePeak - 1;
+          if (pacing.nearHighStopPct > 0 && ddFromPeak > -(pacing.nearHighStopPct / 100)) return null;
+          const dropFromLast = lastEntryPrice > 0 ? (sVal / lastEntryPrice - 1) : 0;
+          const rebound = cycleLow > 0 ? (sVal / cycleLow - 1) : 0;
+          if (dropFromLast <= -(pacing.deepDropStepPct / 100) + 1e-9) {
+            return {
+              units: pacing.deepDropUnits,
+              tag: '深跌加碼',
+              note: `滿 ${step - lastStep} 交易日較前筆再跌 ${(dropFromLast * 100).toFixed(1)}%`
+            };
+          }
+          const maOk = !pacing.requireAboveMa60 || isAboveMa60(arr, i);
+          if (rebound >= (pacing.rightReboundPct / 100) - 1e-9 && maOk) {
+            return {
+              units: pacing.rightUnits,
+              tag: '右側加速',
+              note: `距低點反彈 +${(rebound * 100).toFixed(1)}%${pacing.requireAboveMa60 ? ' 且站上 MA60' : ''}`
+            };
+          }
+          if (pacing.sidewaysUnits > 0) {
+            return {
+              units: pacing.sidewaysUnits,
+              tag: '橫盤微加',
+              note: `滿 ${step - lastStep} 交易日仍處水下 ${(ddFromPeak * 100).toFixed(1)}%`
+            };
+          }
+          return null;
+        };
+
         if (!isDual) {
           const sVal = spyArr[i];
           if (!singleActive) {
@@ -298,31 +403,49 @@
               singleCyclePeak = singleRunPeak;
               singleCycleLow = sVal;
 
-              let currDef = 0;
-              for (const di of defOrderIdx) currDef += holdings[di];
+              const currDef = getCurrDef();
               const desiredRemDef = totalVal * origDefShare * (1 - cutFrac);
-              const transferUsd = Math.max(0, currDef - desiredRemDef);
+              const maxPoolUsd = Math.max(0, currDef - desiredRemDef);
+              singleBudgetUsd = maxPoolUsd;
+              singleUnits = 0;
 
-              if (transferUsd > 10) {
-                let rem = transferUsd;
-                for (const di of defOrderIdx) {
-                  const sell = Math.min(holdings[di], rem);
-                  holdings[di] -= sell;
-                  rem -= sell;
+              if (!isStaged) {
+                if (maxPoolUsd > 10) {
+                  const sold = sellFromDefense(maxPoolUsd);
+                  const buyW = getAttackBuyWeights(atk.buyTarget);
+                  for (let j = 0; j < activeKeys.length; j++) {
+                    holdings[j] += sold * buyW[j];
+                  }
+                  const targetLabel = atk.buyTarget === 'pro_rata' ? '原股票組合' : atk.buyTarget;
+                  trades.push({
+                    date: dStr,
+                    type: 'attack',
+                    title: `發動神龍攻擊（SPY 跌 ${(dd * 100).toFixed(1)}%）`,
+                    detail: `割出 ${Math.round(cutFrac * 100)}% 防禦部位（$${Math.round(sold).toLocaleString()}），轉買 ${targetLabel}`,
+                    amountUsd: Math.round(sold),
+                    portfolioUsd: Math.round(totalVal)
+                  });
                 }
-                const buyW = getAttackBuyWeights(atk.buyTarget);
-                for (let j = 0; j < activeKeys.length; j++) {
-                  holdings[j] += transferUsd * buyW[j];
+              } else {
+                const u = Math.min(pacing.firstUnits, pacing.maxDeployUnits);
+                const want = Math.min(maxPoolUsd, singleBudgetUsd * (u / pacing.totalUnits));
+                if (want > 10) {
+                  const sold = sellFromDefense(want);
+                  const buyW = getAttackBuyWeights(atk.buyTarget);
+                  for (let j = 0; j < activeKeys.length; j++) holdings[j] += sold * buyW[j];
+                  singleUnits = u;
+                  singleLastStep = step;
+                  singleLastEntryPrice = sVal;
+                  const targetLabel = atk.buyTarget === 'pro_rata' ? '原股票組合' : atk.buyTarget;
+                  trades.push({
+                    date: dStr,
+                    type: 'attack',
+                    title: `[首槍試探] SPY 跌 ${(dd * 100).toFixed(1)}%（${singleUnits}/${pacing.totalUnits} 份）`,
+                    detail: `先打 ${u}/${pacing.totalUnits} 份防禦資金（$${Math.round(sold).toLocaleString()}）轉買 ${targetLabel}，進入 ${pacing.cooldownTradingDays} 日觀察期`,
+                    amountUsd: Math.round(sold),
+                    portfolioUsd: Math.round(totalVal)
+                  });
                 }
-                const targetLabel = atk.buyTarget === 'pro_rata' ? '原股票組合' : atk.buyTarget;
-                trades.push({
-                  date: dStr,
-                  type: 'attack',
-                  title: `發動神龍攻擊（SPY 跌 ${(dd * 100).toFixed(1)}%）`,
-                  detail: `割出 ${Math.round(cutFrac * 100)}% 防禦部位（$${Math.round(transferUsd).toLocaleString()}），轉買 ${targetLabel}`,
-                  amountUsd: Math.round(transferUsd),
-                  portfolioUsd: Math.round(totalVal)
-                });
               }
             }
           } else {
@@ -332,18 +455,20 @@
             let reason = '';
             if (exitMode === 'prev_peak' && sVal >= singleCyclePeak * (1 - 1e-9)) {
               hitExit = true;
-              reason = `大盤重返前高（自谷底反彈 +${(rebound * 100).toFixed(1)}%），獲利收割歸還防禦池`;
+              reason = `大盤重返前高（自谷底反彈 +${(rebound * 100).toFixed(1)}%），${isStaged ? `累計打入 ${singleUnits}/${pacing.totalUnits} 份後` : ''}獲利收割歸還防禦池`;
             } else if (exitMode === 'peak_plus_10' && sVal >= singleCyclePeak * (1.10 - 1e-9)) {
               hitExit = true;
-              reason = `大盤突破前高 +10%（自谷底反彈 +${(rebound * 100).toFixed(1)}%），獲利收割歸還防禦池`;
+              reason = `大盤突破前高 +10%（自谷底反彈 +${(rebound * 100).toFixed(1)}%），${isStaged ? `累計打入 ${singleUnits}/${pacing.totalUnits} 份後` : ''}獲利收割歸還防禦池`;
             } else if (exitMode === 'rebound_50' && rebound >= 0.50 - 1e-9) {
               hitExit = true;
-              reason = `大盤自谷底強彈 +${(rebound * 100).toFixed(1)}%（達 +50% 目標），獲利收割歸還防禦池`;
+              reason = `大盤自谷底強彈 +${(rebound * 100).toFixed(1)}%（達 +50% 目標），${isStaged ? `累計打入 ${singleUnits}/${pacing.totalUnits} 份後` : ''}獲利收割歸還防禦池`;
             }
             if (hitExit) {
               for (let j = 0; j < activeKeys.length; j++) holdings[j] = totalVal * wBase[j];
               singleActive = false;
               singleRunPeak = sVal;
+              singleUnits = 0;
+              singleBudgetUsd = 0;
               trades.push({
                 date: dStr,
                 type: 'harvest',
@@ -352,6 +477,32 @@
                 amountUsd: Math.round(totalVal * origDefShare),
                 portfolioUsd: Math.round(totalVal)
               });
+            } else if (isStaged) {
+              const sig = checkStagedStep(sVal, singleCyclePeak, singleCycleLow, singleLastStep, singleLastEntryPrice, singleUnits, spyArr);
+              if (sig) {
+                const currDef = getCurrDef();
+                const keepFloor = totalVal * origDefShare * (1 - cutFrac);
+                const avail = Math.max(0, currDef - keepFloor);
+                const u = Math.min(sig.units, pacing.maxDeployUnits - singleUnits);
+                const want = Math.min(avail, singleBudgetUsd * (u / pacing.totalUnits));
+                if (want > 10) {
+                  const sold = sellFromDefense(want);
+                  const buyW = getAttackBuyWeights(atk.buyTarget);
+                  for (let j = 0; j < activeKeys.length; j++) holdings[j] += sold * buyW[j];
+                  singleUnits += u;
+                  singleLastStep = step;
+                  singleLastEntryPrice = sVal;
+                  const targetLabel = atk.buyTarget === 'pro_rata' ? '原股票組合' : atk.buyTarget;
+                  trades.push({
+                    date: dStr,
+                    type: 'attack',
+                    title: `[${sig.tag}] +${u} 份（累計 ${singleUnits}/${pacing.totalUnits} 份）`,
+                    detail: `${sig.note}，動用 $${Math.round(sold).toLocaleString()} 買進 ${targetLabel}`,
+                    amountUsd: Math.round(sold),
+                    portfolioUsd: Math.round(totalVal)
+                  });
+                }
+              }
             }
           }
           anyAttackActive = singleActive;
@@ -365,34 +516,62 @@
               const dd = sVal / eng.peak - 1;
               if (dd <= -dropThresh + 1e-9) {
                 const otherAct = dualEngines.some(o => o !== eng && o.active);
-                // 單一市場觸發動用一半防禦預算 * cutFrac；若兩市場同時觸發則動用全部 * cutFrac
-                const usedFrac = otherAct ? cutFrac : (0.5 * cutFrac);
-                const desiredRemDef = totalVal * origDefShare * (1 - usedFrac);
-                let currDef = 0;
-                for (const di of defOrderIdx) currDef += holdings[di];
-                const transferUsd = Math.max(0, currDef - desiredRemDef);
-                if (transferUsd > 10) {
-                  let rem = transferUsd;
-                  for (const di of defOrderIdx) {
-                    const sell = Math.min(holdings[di], rem);
-                    holdings[di] -= sell;
-                    rem -= sell;
+                const currDef = getCurrDef();
+                const keepFloor = totalVal * origDefShare * (1 - cutFrac);
+                const targetIdx = (atk.buyTarget && atk.buyTarget !== 'pro_rata' && activeKeys.indexOf(atk.buyTarget) >= 0)
+                  ? activeKeys.indexOf(atk.buyTarget)
+                  : eng.pos;
+                const tgtLabel = atk.buyTarget === 'pro_rata' || !atk.buyTarget ? eng.label : atk.buyTarget;
+
+                if (!isStaged) {
+                  // 單一市場觸發動用一半防禦預算 * cutFrac；若兩市場同時觸發則動用全部 * cutFrac
+                  const usedFrac = otherAct ? cutFrac : (0.5 * cutFrac);
+                  const desiredRemDef = totalVal * origDefShare * (1 - usedFrac);
+                  const transferUsd = Math.max(0, currDef - desiredRemDef);
+                  if (transferUsd > 10) {
+                    const sold = sellFromDefense(transferUsd);
+                    holdings[targetIdx] += sold;
+                    eng.active = true;
+                    eng.cyclePeak = eng.peak;
+                    eng.low = sVal;
+                    trades.push({
+                      date: dStr,
+                      type: 'attack',
+                      title: `[${eng.label}] 跌 ${(dd * 100).toFixed(1)}% · 獨立發動攻擊`,
+                      detail: `割出防禦資金 $${Math.round(sold).toLocaleString()} 精準抄底 ${tgtLabel}`,
+                      amountUsd: Math.round(sold),
+                      portfolioUsd: Math.round(totalVal)
+                    });
                   }
-                  const targetIdx = (atk.buyTarget && atk.buyTarget !== 'pro_rata' && activeKeys.indexOf(atk.buyTarget) >= 0)
-                    ? activeKeys.indexOf(atk.buyTarget)
-                    : eng.pos;
-                  holdings[targetIdx] += transferUsd;
-                  eng.active = true;
-                  eng.cyclePeak = eng.peak;
-                  eng.low = sVal;
-                  trades.push({
-                    date: dStr,
-                    type: 'attack',
-                    title: `[${eng.label}] 跌 ${(dd * 100).toFixed(1)}% · 獨立發動攻擊`,
-                    detail: `割出防禦資金 $${Math.round(transferUsd).toLocaleString()} 精準抄底 ${atk.buyTarget === 'pro_rata' || !atk.buyTarget ? eng.label : atk.buyTarget}`,
-                    amountUsd: Math.round(transferUsd),
-                    portfolioUsd: Math.round(totalVal)
-                  });
+                } else {
+                  const otherReserved = dualEngines.reduce((acc, o) => {
+                    if (o === eng || !o.active) return acc;
+                    const remU = Math.max(0, pacing.maxDeployUnits - o.units);
+                    return acc + o.budgetUsd * (remU / pacing.totalUnits);
+                  }, 0);
+                  const availPool = Math.max(0, currDef - otherReserved - keepFloor);
+                  const cycleBudget = otherAct ? availPool : Math.min(availPool, Math.max(0, currDef * 0.5 * cutFrac));
+                  const u = Math.min(pacing.firstUnits, pacing.maxDeployUnits);
+                  const want = Math.min(availPool, cycleBudget * (u / pacing.totalUnits));
+                  if (want > 10) {
+                    const sold = sellFromDefense(want);
+                    holdings[targetIdx] += sold;
+                    eng.active = true;
+                    eng.cyclePeak = eng.peak;
+                    eng.low = sVal;
+                    eng.budgetUsd = cycleBudget;
+                    eng.units = u;
+                    eng.lastStep = step;
+                    eng.lastEntryPrice = sVal;
+                    trades.push({
+                      date: dStr,
+                      type: 'attack',
+                      title: `[${eng.label} · 首槍試探] 跌 ${(dd * 100).toFixed(1)}%（${eng.units}/${pacing.totalUnits} 份）`,
+                      detail: `先打 ${u}/${pacing.totalUnits} 份防禦資金（$${Math.round(sold).toLocaleString()}）買進 ${tgtLabel}，進入 ${pacing.cooldownTradingDays} 日觀察期`,
+                      amountUsd: Math.round(sold),
+                      portfolioUsd: Math.round(totalVal)
+                    });
+                  }
                 }
               }
             } else {
@@ -404,8 +583,11 @@
               else if (exitMode === 'rebound_50' && rebound >= 0.50 - 1e-9) hitExit = true;
 
               if (hitExit) {
+                const usedUnitsNote = isStaged ? `累計打 ${eng.units}/${pacing.totalUnits} 份後，` : '';
                 eng.active = false;
                 eng.peak = sVal;
+                eng.units = 0;
+                eng.budgetUsd = 0;
                 const targetIdx = (atk.buyTarget && atk.buyTarget !== 'pro_rata' && activeKeys.indexOf(atk.buyTarget) >= 0)
                   ? activeKeys.indexOf(atk.buyTarget)
                   : eng.pos;
@@ -423,10 +605,43 @@
                   date: dStr,
                   type: 'harvest',
                   title: `[${eng.label}] 達標收割（反彈 +${(rebound * 100).toFixed(1)}%）`,
-                  detail: `${eng.label} 重返目標水位，將超額獲利割回防禦池鎖定勝果`,
+                  detail: `${usedUnitsNote}${eng.label} 重返目標水位，將超額獲利割回防禦池鎖定勝果`,
                   amountUsd: Math.round(excess),
                   portfolioUsd: Math.round(totalVal)
                 });
+              } else if (isStaged) {
+                const sig = checkStagedStep(sVal, eng.cyclePeak, eng.low, eng.lastStep, eng.lastEntryPrice, eng.units, eng.arr);
+                if (sig) {
+                  const currDef = getCurrDef();
+                  const keepFloor = totalVal * origDefShare * (1 - cutFrac);
+                  const otherReserved = dualEngines.reduce((acc, o) => {
+                    if (o === eng || !o.active) return acc;
+                    const remU = Math.max(0, pacing.maxDeployUnits - o.units);
+                    return acc + o.budgetUsd * (remU / pacing.totalUnits);
+                  }, 0);
+                  const avail = Math.max(0, currDef - otherReserved - keepFloor);
+                  const u = Math.min(sig.units, pacing.maxDeployUnits - eng.units);
+                  const want = Math.min(avail, eng.budgetUsd * (u / pacing.totalUnits));
+                  if (want > 10) {
+                    const sold = sellFromDefense(want);
+                    const targetIdx = (atk.buyTarget && atk.buyTarget !== 'pro_rata' && activeKeys.indexOf(atk.buyTarget) >= 0)
+                      ? activeKeys.indexOf(atk.buyTarget)
+                      : eng.pos;
+                    const tgtLabel = atk.buyTarget === 'pro_rata' || !atk.buyTarget ? eng.label : atk.buyTarget;
+                    holdings[targetIdx] += sold;
+                    eng.units += u;
+                    eng.lastStep = step;
+                    eng.lastEntryPrice = sVal;
+                    trades.push({
+                      date: dStr,
+                      type: 'attack',
+                      title: `[${eng.label} · ${sig.tag}] +${u} 份（累計 ${eng.units}/${pacing.totalUnits} 份）`,
+                      detail: `${sig.note}，動用 $${Math.round(sold).toLocaleString()} 買進 ${tgtLabel}`,
+                      amountUsd: Math.round(sold),
+                      portfolioUsd: Math.round(totalVal)
+                    });
+                  }
+                }
               }
             }
           }
@@ -773,7 +988,20 @@
         rebalance: 'YE',
         mode: 'lump',
         weights: { SPY: 30, TW0050_USD: 30, TBILL: 20, GLD: 20 },
-        attack: { enabled: true, signalMode: 'dual', dropPct: 28, cutDefensePct: 100, buyTarget: 'pro_rata', exitMode: 'prev_peak' }
+        attack: { enabled: true, signalMode: 'dual', dropPct: 28, cutDefensePct: 100, buyTarget: 'pro_rata', exitMode: 'prev_peak', entryStyle: 'all_in', pacing: { ...DEFAULT_PACING } }
+      },
+      {
+        id: 'p_gold_staged10',
+        tier: 'basic',
+        shortName: '黃金王牌 (分批10份)',
+        name: '★ 黃金王牌 分批版（10份制 · 留1份底倉）',
+        category: '黃金與超額王牌',
+        color: '#ea580c',
+        dashed: true,
+        rebalance: 'YE',
+        mode: 'lump',
+        weights: { SPY: 30, TW0050_USD: 30, TBILL: 20, GLD: 20 },
+        attack: { enabled: true, signalMode: 'dual', dropPct: 28, cutDefensePct: 100, buyTarget: 'pro_rata', exitMode: 'prev_peak', entryStyle: 'staged_10', pacing: { ...DEFAULT_PACING } }
       },
       {
         id: 'p_cash_dca_smart',
@@ -903,6 +1131,15 @@
     const sellInfo = describeDefenseSellPlan(plan);
     const tgtShort = { pro_rata: '原股', SPY: 'SPY', TW0050_USD: '0050', QQQ: 'QQQ', SPMO: 'SPMO' }[atk.buyTarget] || '原股';
     const exitShort = { prev_peak: '回前高割回', peak_plus_10: '創高+10%割回', rebound_50: '反彈50%割回' }[atk.exitMode] || '回前高割回';
+    if (atk.entryStyle === 'staged_10') {
+      const p = normalizePacing(atk.pacing);
+      const keepU = p.totalUnits - p.maxDeployUnits;
+      return {
+        step1: `${atk.signalMode === 'dual' ? '台或美' : 'SPY'} 跌 -${atk.dropPct}%`,
+        step2: `分${p.totalUnits}份首${p.firstUnits} · 深+${p.deepDropUnits}/橫+${p.sidewaysUnits}/右+${p.rightUnits}`,
+        step3: `${keepU > 0 ? `留${keepU}份 · ` : ''}${exitShort}`
+      };
+    }
     return {
       step1: `${atk.signalMode === 'dual' ? '台或美' : 'SPY'} 跌 -${atk.dropPct}%`,
       step2: `割 ${atk.cutDefensePct}%（${sellInfo.sellText}）買 ${tgtShort}`,
@@ -935,6 +1172,13 @@
     const buyWhat = { pro_rata: '股票', SPY: 'SPY', TW0050_USD: '0050', QQQ: 'QQQ', SPMO: 'SPMO' }[atk.buyTarget] || '股票';
     const whenBack = { prev_peak: '等回到高點', peak_plus_10: '等創高再漲 10%', rebound_50: '等從低點反彈 50%' }[atk.exitMode] || '等回到高點';
     const keepNote = sellInfo.keepPct > 0 ? `，留 ${sellInfo.keepPct}% 底倉` : '';
+    if (atk.entryStyle === 'staged_10') {
+      const p = normalizePacing(atk.pacing);
+      const keepU = p.totalUnits - p.maxDeployUnits;
+      const capText = keepU > 0 ? `最多打 ${p.maxDeployUnits} 份、留 ${keepU} 份底倉` : `最高打滿 ${p.totalUnits} 份`;
+      const stopText = p.nearHighStopPct > 0 ? `，距前高 ${p.nearHighStopPct}% 內停手不追高` : '';
+      return `平常：${allocText}（${rebShort}）。大跌時（分批 ${p.totalUnits} 份制）：只要${who}跌達 ${atk.dropPct}%，先從可割額度（${atk.cutDefensePct}%：${sellInfo.sellText}${keepNote}）打 ${p.firstUnits} 份買${buyWhat}；每冷卻 ${p.cooldownTradingDays} 交易日檢視——再跌 ${p.deepDropStepPct}% 補 ${p.deepDropUnits} 份、橫盤補 ${p.sidewaysUnits} 份、距低點反彈 ${p.rightReboundPct}%${p.requireAboveMa60 ? ' 且站上 MA60 季線' : ''}補 ${p.rightUnits} 份（${capText}${stopText}）；${whenBack}收割換回來。`;
+    }
     return `平常：${allocText}（${rebShort}）。大跌時：只要${who}跌達 ${atk.dropPct}%，就割 ${atk.cutDefensePct}%（先賣 ${sellInfo.sellText}${keepNote}）轉去買${buyWhat}；${whenBack}再換回來。`;
   }
 
@@ -944,6 +1188,8 @@
     ADVANCED_ASSET_KEYS,
     DEFENSE_ORDER,
     EQUITY_SET,
+    DEFAULT_PACING,
+    normalizePacing,
     runBacktest,
     getDefaultPlans,
     describeDefenseSellPlan,

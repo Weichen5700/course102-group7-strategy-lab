@@ -450,6 +450,44 @@ button, input, select { font: inherit; }
   border-color: #0f172a;
 }
 
+.staged-config-box {
+  background: #fff7ed;
+  border: 1px solid #fdba74;
+  border-radius: 9px;
+  padding: 0.6rem 0.65rem;
+  margin-block-end: 0.45rem;
+}
+
+.staged-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.38rem 0.5rem;
+}
+
+.staged-grid .field-label input {
+  padding: 0.3rem 0.45rem;
+  font-size: 0.85rem;
+  border-color: #9a3412;
+  background: #ffffff;
+}
+
+.staged-check {
+  display: flex;
+  align-items: center;
+  gap: 0.38rem;
+  font-size: 0.77rem;
+  font-weight: 700;
+  color: #7c2d12;
+  cursor: pointer;
+  padding-block: 0.35rem;
+}
+
+.staged-check input[type="checkbox"] {
+  inline-size: 1rem;
+  block-size: 1rem;
+  accent-color: #c2410c;
+}
+
 .advanced-drawer {
   margin-block-start: 0.5rem;
   border-block-start: 1px dashed #fbbf24;
