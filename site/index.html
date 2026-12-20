@@ -309,7 +309,10 @@
           <section class="card" aria-labelledby="stratTableCaption">
             <div class="card-header">
               <h2 class="card-title" id="stratTableCaption">🏆 策略戰鬥評分排行榜（點任一列即連動圖表）</h2>
-              <span id="tableModeHint" style="font-size:0.78rem;color:#475569;"></span>
+              <div style="display:flex;align-items:center;gap:0.45rem;flex-wrap:wrap;">
+                <span id="tableModeHint" style="font-size:0.78rem;color:#475569;"></span>
+                <button type="button" class="btn" id="btnJumpStratMdd" style="font-size:0.75rem;padding:0.2rem 0.52rem;">🌊 下方看各策略逐年 MDD</button>
+              </div>
             </div>
             <div tabindex="0" role="region" aria-labelledby="stratTableCaption" class="table-wrapper">
               <table class="stackable-table">
@@ -326,6 +329,30 @@
                   </tr>
                 </thead>
                 <tbody id="strategyTableBody"></tbody>
+              </table>
+            </div>
+          </section>
+
+          <!-- 主測試核心：全部策略 × 逐年最大回撤 MDD 對照矩陣 -->
+          <section class="card" id="stratAnnualMddCard" aria-labelledby="stratMddMatrixTitle">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title" id="stratMddMatrixTitle">🌊 主測試：全部策略 × 逐年最大回撤 MDD 矩陣</h2>
+                <div style="font-size:0.79rem;color:#64748b;">依每日收盤價精算各策略在「每一年度」盤中最深跌幅（★＝該年度最抗跌策略）；點任一列立即切換上方曲線並看回撤！</div>
+              </div>
+              <div style="display:flex;flex-wrap:wrap;align-items:center;gap:0.4rem;">
+                <div class="seg-group" role="group" aria-label="策略逐年 MDD 顯示模式">
+                  <button type="button" class="seg-btn" data-strat-mdd-mode="mdd" aria-pressed="true">只看年度 MDD</button>
+                  <button type="button" class="seg-btn" data-strat-mdd-mode="both" aria-pressed="false">報酬 ＋ MDD</button>
+                </div>
+                <button type="button" class="btn btn-primary" id="btnExportStratMddCsv" style="font-size:0.76rem;padding:0.28rem 0.6rem;">📥 下載 MDD 矩陣 (CSV)</button>
+              </div>
+            </div>
+            <div tabindex="0" role="region" aria-labelledby="stratMddMatrixTitle" class="table-wrapper" style="max-block-size:520px;">
+              <table>
+                <caption id="stratMddMatrixCaption">顏色越深代表當年盤中跌越慘：綠底（-10% 內）、橘底（-10%~-20%）、紅底（-20%~-30%）、深紅（跌逾 -30%）。</caption>
+                <thead id="stratMddHead"></thead>
+                <tbody id="stratMddBody"></tbody>
               </table>
             </div>
           </section>

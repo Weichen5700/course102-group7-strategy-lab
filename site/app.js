@@ -53,6 +53,7 @@
       }
     },
     selectedPlanId: 'p_live_custom',
+    stratMddMode: 'mdd', // 'mdd' | 'both'
     results: [],
     // PPT 狀態
     slideIdx: 0,
@@ -345,6 +346,7 @@
     renderDcaPanel(sel);
     renderTradeTimeline(sel);
     renderStrategyTable(spy);
+    renderStrategyMddMatrix();
   }
 
   function renderLegendBar() {
@@ -595,6 +597,77 @@
         state.selectedPlanId = pid;
         state.hiddenPlanIds.delete(pid);
         renderLab();
+      };
+    }
+  }
+
+  // 主測試：全部策略 × 逐年最大回撤 MDD 矩陣
+  function renderStrategyMddMatrix() {
+    const head = $('stratMddHead');
+    const body = $('stratMddBody');
+    if (!head || !body || !state.results.length) return;
+    const years = state.results[0].yearly.map(y => y.year);
+    const mode = state.stratMddMode; // 'mdd' | 'both'
+
+    // 找出每一年最抗跌（MDD 數字最大，例如 -4.5% > -33.7%）之值
+    const bestByYear = years.map((_, yi) =>
+      Math.max(...state.results.map(r => Number(r.yearly[yi]?.mddPct ?? -999)))
+    );
+
+    head.innerHTML = `<tr>
+      <th>策略名稱</th>
+      <th>全期 MDD</th>
+      <th>平均年 MDD</th>
+      ${years.map(y => `<th>${y.replace(' (至', '<br><small>(至').replace('月)', '月)</small>')}</th>`).join('')}
+    </tr>`;
+
+    const cellBg = (v) => {
+      if (v <= -30) return 'background:#fecaca;color:#7f1d1d;font-weight:800;';
+      if (v <= -20) return 'background:#fee2e2;color:#991b1b;font-weight:700;';
+      if (v <= -10) return 'background:#ffedd5;color:#9a3412;';
+      return 'background:#f0fdf4;color:#166534;';
+    };
+
+    body.innerHTML = state.results.map(r => {
+      const isSel = r.planId === state.selectedPlanId;
+      const mVals = r.yearly.map(y => Number(y.mddPct || 0));
+      const avgMdd = mVals.reduce((a, b) => a + b, 0) / Math.max(1, mVals.length);
+      const cells = r.yearly.map((y, yi) => {
+        const mv = Number(y.mddPct || 0);
+        const isBest = Math.abs(mv - bestByYear[yi]) < 0.01;
+        const star = isBest ? '★' : '';
+        const tip = `${y.year} 高點 ${y.mddPeakDate || ''} → 低點 ${y.mddTroughDate || ''}`;
+        if (mode === 'both') {
+          return `<td title="${tip}" style="${cellBg(mv)}line-height:1.25;">
+            <div><strong>${star}${mv.toFixed(1)}%</strong></div>
+            <div style="font-size:0.69rem;color:${y.returnPct >= 0 ? '#15803d' : '#b91c1c'};">報 ${fmtPct(y.returnPct)}</div>
+          </td>`;
+        }
+        return `<td title="${tip}" style="${cellBg(mv)}${isBest ? 'box-shadow:inset 0 0 0 1.5px #15803d;' : ''}">${star}${mv.toFixed(1)}%</td>`;
+      }).join('');
+
+      return `<tr class="strat-row ${isSel ? 'is-selected' : ''}" data-mdd-pid="${r.planId}">
+        <th scope="row">
+          <span style="display:inline-block;inline-size:9px;block-size:9px;border-radius:50%;background:${r.color};margin-inline-end:5px;"></span>
+          ${r.shortName}
+        </th>
+        <td style="${cellBg(r.mddPct)}"><strong>${r.mddPct.toFixed(1)}%</strong></td>
+        <td style="${cellBg(avgMdd)}">${avgMdd.toFixed(1)}%</td>
+        ${cells}
+      </tr>`;
+    }).join('');
+
+    for (const tr of body.querySelectorAll('[data-mdd-pid]')) {
+      tr.onclick = () => {
+        const pid = tr.dataset.mddPid;
+        state.selectedPlanId = pid;
+        state.hiddenPlanIds.delete(pid);
+        state.chartMode = 'dd';
+        for (const b of document.querySelectorAll('[data-chart-mode]')) {
+          b.setAttribute('aria-pressed', String(b.dataset.chartMode === 'dd'));
+        }
+        renderLab();
+        $('chartStrategyTitle').scrollIntoView({ behavior: 'smooth', block: 'center' });
       };
     }
   }
@@ -1241,6 +1314,19 @@
         return `| ${r.name} | ${r.score} | ${fmtUsd(r.finalUsd)} | ${d >= 0 ? '+' : '-'}${fmtUsd(Math.abs(d))} | ${fmtPct(r.cagrPct)} | ${r.mddPct}% | ${r.sharpe} | ${r.calmar} | ${r.trades.filter(t => t.type === 'attack').length} |`;
       }),
       ``,
+      `### 主測試：全部策略 × 逐年最大回撤 MDD (%) 矩陣`,
+      ...(() => {
+        const yrs = state.results[0].yearly.map(y => y.year);
+        const header = `| 策略 | 全期 MDD | 平均年 MDD | ${yrs.join(' | ')} |`;
+        const sep = `| :--- | ---: | ---: | ${yrs.map(() => '---:').join(' | ')} |`;
+        const bodyRows = state.results.map(r => {
+          const mv = r.yearly.map(y => Number(y.mddPct || 0));
+          const avg = mv.reduce((a, b) => a + b, 0) / Math.max(1, mv.length);
+          return `| ${r.shortName} | ${r.mddPct.toFixed(2)}% | ${avg.toFixed(2)}% | ${mv.map(v => `${v.toFixed(2)}%`).join(' | ')} |`;
+        });
+        return [header, sep, ...bodyRows];
+      })(),
+      ``,
       `## 四、動態攻勢交易與收割紀錄`,
       ...(sel.trades.length
         ? sel.trades.map(t => `- **${t.date}**【${t.title}】：${t.detail}（當日帳戶：${fmtUsd(t.portfolioUsd)}）`)
@@ -1401,6 +1487,18 @@
       }
     }
 
+    const yrsForMatrix = state.results[0]?.yearly.map(y => y.year) || [];
+    rows.push(
+      [],
+      ['=== 全部策略 × 逐年最大回撤 MDD (%) 矩陣 ==='],
+      ['策略名稱', '全期MDD(%)', '平均年MDD(%)', ...yrsForMatrix.map(y => `${y}_MDD(%)`)]
+    );
+    for (const r of state.results) {
+      const mVals = r.yearly.map(y => Number(y.mddPct || 0));
+      const avgMdd = Number((mVals.reduce((a, b) => a + b, 0) / Math.max(1, mVals.length)).toFixed(2));
+      rows.push([r.name, r.mddPct, avgMdd, ...mVals]);
+    }
+
     rows.push(
       [],
       ['=== 三、目前聚焦策略逐年實拿金額 ＆ 當年度 MDD ===', sel.name],
@@ -1465,6 +1563,33 @@
       btn.onclick = () => loadPlanIntoCustom(btn.dataset.advPreset);
     }
 
+    $('btnJumpStratMdd').onclick = () => {
+      $('stratAnnualMddCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    };
+    for (const btn of document.querySelectorAll('[data-strat-mdd-mode]')) {
+      btn.onclick = () => {
+        state.stratMddMode = btn.dataset.stratMddMode;
+        for (const b of document.querySelectorAll('[data-strat-mdd-mode]')) b.setAttribute('aria-pressed', String(b === btn));
+        renderStrategyMddMatrix();
+      };
+    }
+    $('btnExportStratMddCsv').onclick = () => {
+      const sc = getScenario();
+      const yrs = state.results[0]?.yearly.map(y => y.year) || [];
+      const rows = [
+        ['主測試：全部策略 × 逐年最大回撤 MDD (%) 矩陣', sc.title, '起日', DATA.dates[sc.startIdx], '迄日', DATA.dates[sc.endIdx]],
+        ['策略名稱', '全期MDD(%)', '平均年MDD(%)', '最慘單年MDD(%)', ...yrs.map(y => `${y}_MDD(%)`), ...yrs.map(y => `${y}_報酬(%)`)]
+      ];
+      for (const r of state.results) {
+        const mVals = r.yearly.map(y => Number(y.mddPct || 0));
+        const rVals = r.yearly.map(y => Number(y.returnPct || 0));
+        const avgMdd = Number((mVals.reduce((a, b) => a + b, 0) / Math.max(1, mVals.length)).toFixed(2));
+        const worstMdd = Number(Math.min(...mVals).toFixed(2));
+        rows.push([r.name, r.mddPct, avgMdd, worstMdd, ...mVals, ...rVals]);
+      }
+      const csvText = '\uFEFF' + rows.map(r => r.map(csvCell).join(',')).join('\r\n');
+      triggerDownload(`主測試_策略逐年MDD矩陣_${sc.id}.csv`, csvText, 'text/csv;charset=utf-8');
+    };
     $('btnExportMd').onclick = exportMarkdownReport;
     $('btnExportCsv').onclick = exportCsvData;
     $('btnExportAnnualCsv').onclick = () => {
