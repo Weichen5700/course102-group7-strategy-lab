@@ -986,6 +986,14 @@ dialog h1 { margin-block-start: 0; font-size: 1.25rem; }
               <span id="lblAllocMode">2. 資產比重（基本版 6 標的）</span>
               <button type="button" class="btn" id="btnNormalizeWeights" style="padding:0.16rem 0.45rem;font-size:0.74rem;">⚖️ 配平100%</button>
             </div>
+            <div id="advancedPresetStrip" hidden style="background:#f5f3ff;border:1px solid #c4b5fd;border-radius:9px;padding:0.5rem 0.6rem;margin-block-end:0.6rem;">
+              <div style="font-size:0.75rem;font-weight:800;color:#5b21b6;margin-block-end:0.32rem;">★ 進階三學派快速套用（SPMO 動能 / QQQ 高科技 / SPLV 低波動）</div>
+              <div class="chip-row" style="margin:0;">
+                <button type="button" class="chip" data-adv-preset="p_adv_tri_pure">純三學派 (34/33/33)</button>
+                <button type="button" class="chip" data-adv-preset="p_adv_tri_dragon">三學派+短債攻QQQ</button>
+                <button type="button" class="chip" data-adv-preset="p_mom_qqq_attack">動能王牌+0050</button>
+              </div>
+            </div>
             <div class="weight-list" id="weightSliders"></div>
             <div class="weight-sum-bar">
               <span id="weightSumText">合計：100%</span>
@@ -2203,6 +2211,32 @@ window.COURSE102_DATA = {"generatedAt":"2026-12-19","dates":["1999-12-31","2000-
         mode: 'lump',
         weights: { SPY: 40, SPLV: 40, TBILL: 10, IEF: 10 },
         attack: { enabled: false, signalMode: 'spy', dropPct: 30, cutDefensePct: 100, buyTarget: 'pro_rata', exitMode: 'prev_peak' }
+      },
+      {
+        id: 'p_adv_tri_pure',
+        tier: 'advanced',
+        shortName: '三學派純股 (無債)',
+        name: '進階三學派純股（SPMO34/QQQ33/SPLV33）',
+        category: '進階學派（三因子）',
+        color: '#db2777',
+        dashed: true,
+        rebalance: 'YE',
+        mode: 'lump',
+        weights: { SPMO: 34, QQQ: 33, SPLV: 33 },
+        attack: { enabled: false, signalMode: 'spy', dropPct: 28, cutDefensePct: 95, buyTarget: 'QQQ', exitMode: 'prev_peak' }
+      },
+      {
+        id: 'p_adv_tri_dragon',
+        tier: 'advanced',
+        shortName: '三學派+短債(-28%)',
+        name: '★ 進階三學派攻勢（SPMO30/QQQ30/SPLV20/短債20）',
+        category: '進階學派（三因子）',
+        color: '#4f46e5',
+        dashed: false,
+        rebalance: 'YE',
+        mode: 'lump',
+        weights: { SPMO: 30, QQQ: 30, SPLV: 20, TBILL: 20 },
+        attack: { enabled: true, signalMode: 'spy', dropPct: 28, cutDefensePct: 95, buyTarget: 'QQQ', exitMode: 'prev_peak' }
       }
     ];
   }
@@ -3355,9 +3389,9 @@ window.COURSE102_DATA = {"generatedAt":"2026-12-19","dates":["1999-12-31","2000-
     IEF: { short: 'IEF 7-10年債', tag: '課堂 · 中長債' },
     GLD: { short: 'GLD 實體黃金', tag: '課堂 · 實質避險' },
     PDBC: { short: 'PDBC 大宗商品', tag: '課堂 · 抗通膨' },
-    QQQ: { short: 'QQQ 那斯達克', tag: '進階 · 科技箭頭' },
-    SPMO: { short: 'SPMO 動能因子', tag: '進階 · 動能學派' },
-    SPLV: { short: 'SPLV 低波因子', tag: '進階 · 低波學派' }
+    QQQ: { short: 'QQQ 美國高科技', tag: '進階 · 高科技成長' },
+    SPMO: { short: 'SPMO 動能', tag: '進階 · 標普動能' },
+    SPLV: { short: 'SPLV 大盤低波動', tag: '進階 · 美國低波' }
   };
 
   const state = {
@@ -3443,7 +3477,10 @@ window.COURSE102_DATA = {"generatedAt":"2026-12-19","dates":["1999-12-31","2000-
     // 精簡顯示 4 條最關鍵的線，避免一開畫面線太多看不清楚！
     state.hiddenPlanIds.clear();
     const keep = new Set(['p_live_custom', 'p_spy100', 'p_0050_100', 'p_gold_king']);
-    if (state.advancedMode) keep.add('p_mom_qqq_attack');
+    if (state.advancedMode) {
+      keep.add('p_mom_qqq_attack');
+      keep.add('p_adv_tri_dragon');
+    }
     keep.add(state.selectedPlanId);
     for (const r of state.results) {
       if (!keep.has(r.planId)) state.hiddenPlanIds.add(r.planId);
@@ -3552,8 +3589,9 @@ window.COURSE102_DATA = {"generatedAt":"2026-12-19","dates":["1999-12-31","2000-
   // =====================================================
   function buildWeightSliders() {
     const keys = getActiveAssetKeys();
+    $('advancedPresetStrip').hidden = !state.advancedMode;
     $('lblAllocMode').textContent = state.advancedMode
-      ? '2. 資產比重（進階版 9 標的 · 含因子學派）'
+      ? '2. 資產比重（進階版 9 標的 · 含動能/科技/低波）'
       : '2. 資產比重（基本版 · 老師 6 標的）';
 
     const wBox = $('weightSliders');
@@ -4669,6 +4707,9 @@ window.COURSE102_DATA = {"generatedAt":"2026-12-19","dates":["1999-12-31","2000-
 
     $('btnModeBasic').onclick = () => setAdvancedMode(false);
     $('btnModeAdvanced').onclick = () => setAdvancedMode(true);
+    for (const btn of document.querySelectorAll('[data-adv-preset]')) {
+      btn.onclick = () => loadPlanIntoCustom(btn.dataset.advPreset);
+    }
 
     $('btnExportMd').onclick = exportMarkdownReport;
     $('btnExportCsv').onclick = exportCsvData;

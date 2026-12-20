@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>102 課程第七組 &amp; 全組別 PK 投資戰情室｜簡報與動態攻勢回測</title>
-  <link rel="stylesheet" href="site/styles.css?v=20261220v7">
+  <link rel="stylesheet" href="site/styles.css?v=20261220v8">
 </head>
 <body>
   <header class="topbar">
@@ -158,6 +158,14 @@
             <div class="section-subtitle">
               <span id="lblAllocMode">2. 資產比重（基本版 6 標的）</span>
               <button type="button" class="btn" id="btnNormalizeWeights" style="padding:0.16rem 0.45rem;font-size:0.74rem;">⚖️ 配平100%</button>
+            </div>
+            <div id="advancedPresetStrip" hidden style="background:#f5f3ff;border:1px solid #c4b5fd;border-radius:9px;padding:0.5rem 0.6rem;margin-block-end:0.6rem;">
+              <div style="font-size:0.75rem;font-weight:800;color:#5b21b6;margin-block-end:0.32rem;">★ 進階三學派快速套用（SPMO 動能 / QQQ 高科技 / SPLV 低波動）</div>
+              <div class="chip-row" style="margin:0;">
+                <button type="button" class="chip" data-adv-preset="p_adv_tri_pure">純三學派 (34/33/33)</button>
+                <button type="button" class="chip" data-adv-preset="p_adv_tri_dragon">三學派+短債攻QQQ</button>
+                <button type="button" class="chip" data-adv-preset="p_mom_qqq_attack">動能王牌+0050</button>
+              </div>
             </div>
             <div class="weight-list" id="weightSliders"></div>
             <div class="weight-sum-bar">
@@ -577,9 +585,9 @@
     </div>
   </dialog>
 
-  <script src="site/data.js?v=20261220v7"></script>
-  <script src="site/engine.js?v=20261220v7"></script>
-  <script src="site/charts.js?v=20261220v7"></script>
-  <script src="site/app.js?v=20261220v7"></script>
+  <script src="site/data.js?v=20261220v8"></script>
+  <script src="site/engine.js?v=20261220v8"></script>
+  <script src="site/charts.js?v=20261220v8"></script>
+  <script src="site/app.js?v=20261220v8"></script>
 </body>
 </html>
