@@ -13,9 +13,9 @@
     IEF: { short: 'IEF 7-10年債', tag: '課堂 · 中長債' },
     GLD: { short: 'GLD 實體黃金', tag: '課堂 · 實質避險' },
     PDBC: { short: 'PDBC 大宗商品', tag: '課堂 · 抗通膨' },
-    QQQ: { short: 'QQQ 那斯達克', tag: '進階 · 科技箭頭' },
-    SPMO: { short: 'SPMO 動能因子', tag: '進階 · 動能學派' },
-    SPLV: { short: 'SPLV 低波因子', tag: '進階 · 低波學派' }
+    QQQ: { short: 'QQQ 美國高科技', tag: '進階 · 高科技成長' },
+    SPMO: { short: 'SPMO 動能', tag: '進階 · 標普動能' },
+    SPLV: { short: 'SPLV 大盤低波動', tag: '進階 · 美國低波' }
   };
 
   const state = {
@@ -101,7 +101,10 @@
     // 精簡顯示 4 條最關鍵的線，避免一開畫面線太多看不清楚！
     state.hiddenPlanIds.clear();
     const keep = new Set(['p_live_custom', 'p_spy100', 'p_0050_100', 'p_gold_king']);
-    if (state.advancedMode) keep.add('p_mom_qqq_attack');
+    if (state.advancedMode) {
+      keep.add('p_mom_qqq_attack');
+      keep.add('p_adv_tri_dragon');
+    }
     keep.add(state.selectedPlanId);
     for (const r of state.results) {
       if (!keep.has(r.planId)) state.hiddenPlanIds.add(r.planId);
@@ -210,8 +213,9 @@
   // =====================================================
   function buildWeightSliders() {
     const keys = getActiveAssetKeys();
+    $('advancedPresetStrip').hidden = !state.advancedMode;
     $('lblAllocMode').textContent = state.advancedMode
-      ? '2. 資產比重（進階版 9 標的 · 含因子學派）'
+      ? '2. 資產比重（進階版 9 標的 · 含動能/科技/低波）'
       : '2. 資產比重（基本版 · 老師 6 標的）';
 
     const wBox = $('weightSliders');
@@ -1327,6 +1331,9 @@
 
     $('btnModeBasic').onclick = () => setAdvancedMode(false);
     $('btnModeAdvanced').onclick = () => setAdvancedMode(true);
+    for (const btn of document.querySelectorAll('[data-adv-preset]')) {
+      btn.onclick = () => loadPlanIntoCustom(btn.dataset.advPreset);
+    }
 
     $('btnExportMd').onclick = exportMarkdownReport;
     $('btnExportCsv').onclick = exportCsvData;

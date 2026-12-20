@@ -792,6 +792,32 @@
         mode: 'lump',
         weights: { SPY: 40, SPLV: 40, TBILL: 10, IEF: 10 },
         attack: { enabled: false, signalMode: 'spy', dropPct: 30, cutDefensePct: 100, buyTarget: 'pro_rata', exitMode: 'prev_peak' }
+      },
+      {
+        id: 'p_adv_tri_pure',
+        tier: 'advanced',
+        shortName: '三學派純股 (無債)',
+        name: '進階三學派純股（SPMO34/QQQ33/SPLV33）',
+        category: '進階學派（三因子）',
+        color: '#db2777',
+        dashed: true,
+        rebalance: 'YE',
+        mode: 'lump',
+        weights: { SPMO: 34, QQQ: 33, SPLV: 33 },
+        attack: { enabled: false, signalMode: 'spy', dropPct: 28, cutDefensePct: 95, buyTarget: 'QQQ', exitMode: 'prev_peak' }
+      },
+      {
+        id: 'p_adv_tri_dragon',
+        tier: 'advanced',
+        shortName: '三學派+短債(-28%)',
+        name: '★ 進階三學派攻勢（SPMO30/QQQ30/SPLV20/短債20）',
+        category: '進階學派（三因子）',
+        color: '#4f46e5',
+        dashed: false,
+        rebalance: 'YE',
+        mode: 'lump',
+        weights: { SPMO: 30, QQQ: 30, SPLV: 20, TBILL: 20 },
+        attack: { enabled: true, signalMode: 'spy', dropPct: 28, cutDefensePct: 95, buyTarget: 'QQQ', exitMode: 'prev_peak' }
       }
     ];
   }
