@@ -4191,8 +4191,18 @@ window.COURSE102_DATA = {"generatedAt":"2026-12-19","dates":["1999-12-31","2000-
       `- **回測區間**：\`${DATA.dates[sc.startIdx]}\` 至 \`${DATA.dates[sc.endIdx]}\`（${sc.periodLabel}）`,
       `- **標的模式**：${state.advancedMode ? '進階版（含 QQQ / SPMO / SPLV）' : '基本版（老師 6 標的）'}`,
       `- **投入本金**：${fmtUsd(sel.totalInvested)}（期初 ${fmtUsd(state.initialCapital)}，每年追加 ${fmtUsd(state.annualAddition)}）`,
-      `- **聚焦策略**：**${sel.name}**（綜合戰鬥評分：**${sel.score} 分**）`,
+      `- **聚焦策略**：**${sel.name}**（綜合戰力分數：**${sel.score} 分**）`,
       `- **白話策略說明**：${ENG.describeStrategyRule(planObj)}`,
+      ``,
+      `### 目前自訂／聚焦策略實際投入比例（自動配平為 100%）`,
+      (() => {
+        const wMap = getNormalizedWeights(planObj);
+        const labels = { SPY: 'SPY 美股', TW0050_USD: '0050 台股', TBILL: '1-3月 T-Bill 短債', IEF: 'IEF 中長債', GLD: 'GLD 黃金', PDBC: 'PDBC 大宗商品', QQQ: 'QQQ 科技', SPMO: 'SPMO 動能', SPLV: 'SPLV 低波' };
+        const rows = ENG.ASSET_KEYS
+          .filter(k => (planObj.weights?.[k] || 0) > 0 || wMap[k] > 0)
+          .map(k => `| ${labels[k] || k} | ${Number(planObj.weights?.[k] || 0)}% | ${wMap[k].toFixed(2)}% |`);
+        return [`| 標的 | 輸入比重 | 實際回測比重 |`, `| :--- | ---: | ---: |`, ...rows].join('\n');
+      })(),
       ``,
       `## 一、三大競賽問題核心解答`,
       `- **A. 股債共舞的策略，可以應付股災嗎？**\n  ${sc.summaryA}`,
@@ -4243,28 +4253,136 @@ window.COURSE102_DATA = {"generatedAt":"2026-12-19","dates":["1999-12-31","2000-
     triggerDownload(`102課程完整報告_${sc.id}_${sel.planId}.md`, lines.join('\n'), 'text/markdown;charset=utf-8');
   }
 
+  function getNormalizedWeights(planObj) {
+    const out = {};
+    let sum = 0;
+    for (const k of ENG.ASSET_KEYS) sum += Math.max(0, Number(planObj?.weights?.[k] || 0));
+    for (const k of ENG.ASSET_KEYS) {
+      const raw = Math.max(0, Number(planObj?.weights?.[k] || 0));
+      out[k] = sum > 0 ? Number(((raw / sum) * 100).toFixed(2)) : (k === 'SPY' ? 100 : 0);
+    }
+    return out;
+  }
+
+  function csvCell(v) {
+    if (v == null || v === '') return '';
+    if (typeof v === 'number' && Number.isFinite(v)) return String(v);
+    const s = String(v);
+    if (/[",\r\n]/.test(s)) return `"${s.replace(/"/g, '""')}"`;
+    return s;
+  }
+
   function exportCsvData() {
     const sc = getScenario();
+    const sel = getSelectedResult();
     const spy = getSpyBenchmarkResult();
+    const allPlans = getAllActivePlans();
+    const focusPlan = allPlans.find(p => p.id === sel.planId) || state.customPlan;
+    const focusW = getNormalizedWeights(focusPlan);
+    const focusAtk = focusPlan.attack || {};
+    const targetNameMap = { pro_rata: '原股票比例', SPY: 'SPY', TW0050_USD: '0050', QQQ: 'QQQ', SPMO: 'SPMO' };
+    const exitNameMap = { prev_peak: '回到前高', peak_plus_10: '前高再漲+10%', rebound_50: '谷底反彈+50%' };
+    const rebNameMap = { YE: '每年底', QE: '每季底', NONE: '不平衡' };
+    const modeNameMap = { lump: '單筆投入', cash_dca: '高現金定期定額' };
+
     const rows = [
-      ['題目區間', sc.title, '起日', DATA.dates[sc.startIdx], '迄日', DATA.dates[sc.endIdx]],
+      ['題目區間', sc.title, '起日', DATA.dates[sc.startIdx], '迄日', DATA.dates[sc.endIdx], '匯率口徑', state.useTwd0050 ? 'TWD原幣' : 'USD美金'],
+      ['期初本金(USD)', state.initialCapital, '每年初追加(USD)', state.annualAddition, '標的模式', state.advancedMode ? '進階版(9標的)' : '基本版(6標的)'],
       [],
-      ['策略代碼', '策略名稱', '模式', '戰鬥評分', '總投入美金', '期末實拿美金', '淨利美金', '較純SPY差額', '總報酬(%)', '年化CAGR(%)', '最大回撤MDD(%)', '夏普', '卡瑪', '攻擊次數']
+      ['=== 一、目前聚焦 / 自訂策略實際配置比例（可直接給 Excel 做圓餅圖或公式） ==='],
+      ['策略名稱', sel.name, '投資方式', modeNameMap[focusPlan.mode] || focusPlan.mode, '再平衡', rebNameMap[focusPlan.rebalance] || focusPlan.rebalance],
+      ['標的', 'SPY', '0050', '1-3月T-Bill', 'IEF', 'GLD', 'PDBC', 'QQQ', 'SPMO', 'SPLV', '合計'],
+      [
+        '滑桿原始輸入(%)',
+        ...ENG.ASSET_KEYS.map(k => Number(focusPlan.weights?.[k] || 0)),
+        ENG.ASSET_KEYS.reduce((a, k) => a + Number(focusPlan.weights?.[k] || 0), 0)
+      ],
+      [
+        '實際回測配比(%)',
+        ...ENG.ASSET_KEYS.map(k => focusW[k]),
+        Number(ENG.ASSET_KEYS.reduce((a, k) => a + focusW[k], 0).toFixed(2))
+      ],
+      [
+        '期初分配金額(USD)',
+        ...ENG.ASSET_KEYS.map(k => Math.round(state.initialCapital * focusW[k] / 100)),
+        Math.round(state.initialCapital)
+      ],
+      [
+        '動態攻勢設定',
+        focusPlan.mode === 'cash_dca' ? `保留${focusW.TBILL}%短債 / 分${focusPlan.dcaMonths || 36}月DCA` : (focusAtk.enabled ? '已啟用' : '未啟用'),
+        '監控訊號', focusAtk.enabled ? (focusAtk.signalMode === 'dual' ? '台美雙引擎' : '單看SPY') : '—',
+        '觸發跌幅(%)', focusAtk.enabled ? -Number(focusAtk.dropPct || 0) : '—',
+        '割防禦比例(%)', focusAtk.enabled ? Number(focusAtk.cutDefensePct || 0) : '—',
+        '轉買標的', focusAtk.enabled ? (targetNameMap[focusAtk.buyTarget] || focusAtk.buyTarget) : '—',
+        '收割條件', focusAtk.enabled ? (exitNameMap[focusAtk.exitMode] || focusAtk.exitMode) : '—'
+      ],
+      [],
+      ['=== 二、同區間所有策略排行榜（含各策略完整資產比例與攻勢參數） ==='],
+      [
+        '策略代碼', '策略名稱', '版本', '投資方式', '再平衡',
+        'SPY(%)', '0050(%)', 'T-Bill(%)', 'IEF(%)', 'GLD(%)', 'PDBC(%)', 'QQQ(%)', 'SPMO(%)', 'SPLV(%)',
+        '啟用攻勢', '監控訊號', '觸發跌幅(%)', '割防禦(%)', '轉買標的', '收割條件',
+        '戰力分', '總投入美金', '期末實拿美金', '淨利美金', '較純SPY差額', '總報酬(%)', '年化CAGR(%)', '最大回撤MDD(%)', '夏普', '卡瑪', '攻擊次數', '白話策略說明'
+      ]
     ];
+
     for (const r of state.results) {
+      const pObj = allPlans.find(p => p.id === r.planId) || {};
+      const nw = getNormalizedWeights(pObj);
+      const atk = pObj.attack || {};
       rows.push([
-        r.planId, r.name, r.tier === 'advanced' ? '進階' : '基本', r.score,
-        r.totalInvested, r.finalUsd, r.netProfitUsd, r.finalUsd - spy.finalUsd,
+        r.planId, r.name, r.tier === 'advanced' ? '進階' : '基本',
+        modeNameMap[pObj.mode] || pObj.mode || '單筆投入',
+        rebNameMap[pObj.rebalance] || pObj.rebalance || '每年底',
+        ...ENG.ASSET_KEYS.map(k => nw[k]),
+        atk.enabled ? '是' : '否',
+        atk.enabled ? (atk.signalMode === 'dual' ? '台美雙引擎' : '單看SPY') : '',
+        atk.enabled ? -Number(atk.dropPct || 0) : '',
+        atk.enabled ? Number(atk.cutDefensePct || 0) : '',
+        atk.enabled ? (targetNameMap[atk.buyTarget] || atk.buyTarget) : '',
+        atk.enabled ? (exitNameMap[atk.exitMode] || atk.exitMode) : '',
+        r.score, r.totalInvested, r.finalUsd, r.netProfitUsd, r.finalUsd - spy.finalUsd,
         r.totalReturnPct, r.cagrPct, r.mddPct, r.sharpe, r.calmar,
-        r.trades.filter(t => t.type === 'attack').length
+        r.trades.filter(t => t.type === 'attack').length,
+        ENG.describeStrategyRule(pObj)
       ]);
     }
-    rows.push([], ['=== 原始 2000-2026 課堂附表 ==='], ['年份', 'SPY', '0050(台幣原表)', '1-3月T-Bill', 'IEF', 'PDBC', 'GLD', '0050(USD)', 'QQQ', 'SPMO', 'SPLV']);
+
+    rows.push(
+      [],
+      ['=== 三、目前聚焦策略逐年實拿金額 ===', sel.name],
+      ['年份', '年底實拿美金(USD)', '當年度報酬(%)', '當年戰術次數']
+    );
+    for (const y of sel.yearly) {
+      rows.push([y.year, y.balanceUsd, y.returnPct, y.tradeCount]);
+    }
+
+    rows.push(
+      [],
+      ['=== 四、目前聚焦策略動態攻勢交易明細 ===', sel.name],
+      ['日期', '動作類型', '標題', '說明', '異動金額(USD)', '當日總資產(USD)']
+    );
+    if (sel.trades.length) {
+      for (const t of sel.trades) {
+        rows.push([t.date, t.type === 'harvest' ? '收割換回' : '發動抄底', t.title, t.detail, t.amountUsd || 0, t.portfolioUsd]);
+      }
+    } else {
+      rows.push(['—', '無觸發', '期間無動態攻擊成交', '', 0, sel.finalUsd]);
+    }
+
+    rows.push(
+      [],
+      ['=== 五、原始 2000-2026 課堂附表（完整保留） ==='],
+      ['年份', 'SPY(%)', '0050台幣原表(%)', '1-3月T-Bill(%)', 'IEF(%)', 'PDBC(%)', 'GLD(%)', '0050美金補充(%)', 'QQQ科技(%)', 'SPMO動能(%)', 'SPLV低波(%)']
+    );
     for (const r of DATA.annualTable) {
       const t = r.teacher, e = r.expanded_dec11;
-      rows.push([r.year, t.SPY, t['0050'], t.TBILL, t.IEF, t.PDBC, t.GLD, e.TW0050_USD, e.QQQ, e.SPMO, e.SPLV]);
+      rows.push([r.year === 2026 ? '2026(原表12/11)' : r.year, t.SPY, t['0050'], t.TBILL, t.IEF, t.PDBC, t.GLD, e.TW0050_USD, e.QQQ, e.SPMO, e.SPLV]);
     }
-    const csvText = '\uFEFF' + rows.map(r => r.map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(',')).join('\r\n');
+    const nov26 = DATA.annualTable.find(r => r.year === 2026).expanded_nov30;
+    rows.push(['2026(題目11/30)', nov26.SPY, nov26.TW0050_TWD, nov26.TBILL, nov26.IEF, nov26.PDBC, nov26.GLD, nov26.TW0050_USD, nov26.QQQ, nov26.SPMO, nov26.SPLV]);
+
+    const csvText = '\uFEFF' + rows.map(r => r.map(csvCell).join(',')).join('\r\n');
     triggerDownload(`102課程完整數據_${sc.id}.csv`, csvText, 'text/csv;charset=utf-8');
   }
 
