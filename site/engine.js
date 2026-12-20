@@ -796,6 +796,44 @@
     ];
   }
 
+  function describeDefenseSellPlan(plan) {
+    const labelOf = { TBILL: '短債', IEF: '中債', GLD: '黃金', PDBC: '商品' };
+    let sum = 0;
+    for (const k of ASSET_KEYS) sum += Math.max(0, Number(plan?.weights?.[k] || 0));
+    if (sum <= 0) return { totalDefPct: 0, sellPct: 0, keepPct: 0, poolText: '無', sellText: '無防禦部位' };
+
+    const cutFrac = Math.min(1, Math.max(0.05, Number(plan?.attack?.cutDefensePct || 100) / 100));
+    const pool = [];
+    let totalDef = 0;
+    for (const dk of ['TBILL', 'IEF', 'GLD', 'PDBC']) {
+      const raw = Math.max(0, Number(plan?.weights?.[dk] || 0));
+      if (raw > 0) {
+        const pct = (raw / sum) * 100;
+        pool.push({ key: dk, name: labelOf[dk], pct });
+        totalDef += pct;
+      }
+    }
+    if (!pool.length) return { totalDefPct: 0, sellPct: 0, keepPct: 0, poolText: '無', sellText: '無防禦部位' };
+
+    const sellTarget = totalDef * cutFrac;
+    const keepPct = Math.max(0, totalDef - sellTarget);
+    let rem = sellTarget;
+    const sold = [];
+    for (const item of pool) {
+      if (rem <= 0.01) break;
+      const take = Math.min(item.pct, rem);
+      sold.push(`${item.name} ${Number(take.toFixed(1))}%`);
+      rem -= take;
+    }
+    return {
+      totalDefPct: Number(totalDef.toFixed(1)),
+      sellPct: Number(sellTarget.toFixed(1)),
+      keepPct: Number(keepPct.toFixed(1)),
+      poolText: pool.map(p => `${p.name} ${Number(p.pct.toFixed(1))}%`).join('＋'),
+      sellText: sold.join('＋')
+    };
+  }
+
   function buildAttackStepsSummary(plan) {
     if (plan.mode === 'cash_dca') {
       const cashW = Number(plan.weights?.TBILL || 30);
@@ -813,11 +851,12 @@
       };
     }
     const atk = plan.attack;
+    const sellInfo = describeDefenseSellPlan(plan);
     const tgtShort = { pro_rata: '原股', SPY: 'SPY', TW0050_USD: '0050', QQQ: 'QQQ', SPMO: 'SPMO' }[atk.buyTarget] || '原股';
     const exitShort = { prev_peak: '回前高割回', peak_plus_10: '創高+10%割回', rebound_50: '反彈50%割回' }[atk.exitMode] || '回前高割回';
     return {
       step1: `${atk.signalMode === 'dual' ? '台或美' : 'SPY'} 跌 -${atk.dropPct}%`,
-      step2: `割 ${atk.cutDefensePct}% 防禦買 ${tgtShort}`,
+      step2: `割 ${atk.cutDefensePct}%（${sellInfo.sellText}）買 ${tgtShort}`,
       step3: exitShort
     };
   }
@@ -842,10 +881,12 @@
       return `平常這樣放：${allocText}（${rebShort}），不額外抄底。`;
     }
     const atk = plan.attack;
+    const sellInfo = describeDefenseSellPlan(plan);
     const who = atk.signalMode === 'dual' ? '台股或美股' : '美股 SPY';
     const buyWhat = { pro_rata: '股票', SPY: 'SPY', TW0050_USD: '0050', QQQ: 'QQQ', SPMO: 'SPMO' }[atk.buyTarget] || '股票';
     const whenBack = { prev_peak: '等回到高點', peak_plus_10: '等創高再漲 10%', rebound_50: '等從低點反彈 50%' }[atk.exitMode] || '等回到高點';
-    return `平常：${allocText}（${rebShort}）。大跌時：只要${who}跌達 ${atk.dropPct}%，就把防禦資金的 ${atk.cutDefensePct}% 轉去買${buyWhat}；${whenBack}再換回來。`;
+    const keepNote = sellInfo.keepPct > 0 ? `，留 ${sellInfo.keepPct}% 底倉` : '';
+    return `平常：${allocText}（${rebShort}）。大跌時：只要${who}跌達 ${atk.dropPct}%，就割 ${atk.cutDefensePct}%（先賣 ${sellInfo.sellText}${keepNote}）轉去買${buyWhat}；${whenBack}再換回來。`;
   }
 
   global.Course102Engine = {
@@ -856,6 +897,7 @@
     EQUITY_SET,
     runBacktest,
     getDefaultPlans,
+    describeDefenseSellPlan,
     buildAttackStepsSummary,
     describeStrategyRule
   };

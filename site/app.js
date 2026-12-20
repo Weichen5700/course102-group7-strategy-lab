@@ -456,6 +456,13 @@
     badge.style.background = !atk.enabled ? '#e2e8f0' : (atkCount > 0 ? '#dcfce7' : '#fee2e2');
     badge.style.color = !atk.enabled ? '#475569' : (atkCount > 0 ? '#15803d' : '#b91c1c');
 
+    const sellInfo = ENG.describeDefenseSellPlan(cp);
+    $('defenseSellHint').innerHTML = sellInfo.totalDefPct > 0
+      ? `將動用：<strong>${sellInfo.sellText}</strong>（共 ${sellInfo.sellPct}%）` +
+        (sellInfo.keepPct > 0 ? `，保留 <strong>${sellInfo.keepPct}%</strong>` : '，全數投入') +
+        `<br><small style="color:#92400e;">賣出順序：短債 → 中債 → 黃金 → 商品${atk.signalMode === 'dual' ? '（雙引擎先各撥一半額度）' : ''}</small>`
+      : '目前沒有配非股票資產，沒有可割出的防禦資金。';
+
     $('contractText').textContent = ENG.describeStrategyRule(cp);
   }
 
@@ -832,7 +839,7 @@
       liveBox.innerHTML = `
         <div style="display:flex;flex-wrap:wrap;gap:0.35rem;align-items:center;">
           ${[38, 30, 28, 20].map(d => `<button type="button" class="chip" data-ppt-drop="${d}" aria-pressed="${state.pptChallengeDrop === d}">跌-${d}%</button>`).join('')}
-          ${[50, 100].map(c => `<button type="button" class="chip" data-ppt-cut="${c}" aria-pressed="${state.pptChallengeCut === c}">割${c}%</button>`).join('')}
+          ${[50, 75, 95, 100].map(c => `<button type="button" class="chip" data-ppt-cut="${c}" aria-pressed="${state.pptChallengeCut === c}">${c === 95 ? '割95%' : `割${c}%`}</button>`).join('')}
           <button type="button" class="chip" data-ppt-dual="1" aria-pressed="${state.pptChallengeDual}">雙引擎</button>
           ${[['pro_rata', '原股'], ['QQQ', '攻QQQ'], ['SPMO', '攻SPMO']].map(([k, lb]) => `<button type="button" class="chip" data-ppt-target="${k}" aria-pressed="${state.pptChallengeTarget === k}">${lb}</button>`).join('')}
         </div>`;
