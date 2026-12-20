@@ -531,11 +531,26 @@
       35 + (cagr * 100) * 1.65 - Math.max(0, (Math.abs(mdd) * 100 - 15)) * 0.95 + sharpe * 14 + Math.min(12, calmar * 10)
     )));
 
-    // 逐年拿到多少錢 (Year-by-Year Ending Balance & Annual Return)
+    // 逐年拿到多少錢 + 當年度真實日線最大回撤 MDD (Intra-Year Peak-to-Trough Drawdown)
     const yearly = [];
     let yrStartStep = 0;
+    let yrPeakVal = unitNav[0];
+    let yrPeakDate = dates[sIdx];
+    let yrMdd = 0;
+    let yrMddPeakDate = dates[sIdx];
+    let yrMddTroughDate = dates[sIdx];
     for (let step = 1; step < len; step++) {
       const i = sIdx + step;
+      if (unitNav[step] >= yrPeakVal) {
+        yrPeakVal = unitNav[step];
+        yrPeakDate = dates[i];
+      }
+      const d = unitNav[step] / yrPeakVal - 1.0;
+      if (d < yrMdd) {
+        yrMdd = d;
+        yrMddPeakDate = yrPeakDate;
+        yrMddTroughDate = dates[i];
+      }
       const isLast = step === len - 1;
       const nextIsNewYr = !isLast && dates[i + 1].slice(0, 4) !== dates[i].slice(0, 4);
       if (nextIsNewYr || isLast) {
@@ -548,9 +563,17 @@
           rawYear: yr,
           balanceUsd: Math.round(endBalance),
           returnPct: Number(unitRet.toFixed(2)),
+          mddPct: Number((yrMdd * 100).toFixed(2)),
+          mddPeakDate: yrMddPeakDate,
+          mddTroughDate: yrMddTroughDate,
           tradeCount: yrTrades.length
         });
         yrStartStep = step;
+        yrPeakVal = unitNav[step];
+        yrPeakDate = dates[i];
+        yrMdd = 0;
+        yrMddPeakDate = dates[i];
+        yrMddTroughDate = dates[i];
       }
     }
 

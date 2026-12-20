@@ -64,7 +64,8 @@
     // 支線三狀態
     raceMetric: 'score',
     histYear: 2022,
-    historyCutoff: 'teacher' // 'teacher' (12/11) | 'nov30' (11/30)
+    historyCutoff: 'teacher', // 'teacher' (12/11) | 'nov30' (11/30)
+    historyMetric: 'both' // 'both' | 'ret' | 'mdd'
   };
 
   let scatterHitBoxes = [];
@@ -330,13 +331,14 @@
     renderLegendBar();
     drawMainChart();
 
-    // 逐年結算
-    $('yearlyTitle').textContent = `💰 逐年實拿金額（${sel.shortName}）`;
+    // 逐年結算（含當年度日線最大回撤 MDD！）
+    $('yearlyTitle').textContent = `💰 逐年實拿金額 ＆ 當年度 MDD（${sel.shortName}）`;
     $('yearlyStrip').innerHTML = sel.yearly.map(y => `
-      <div class="yr-box ${y.tradeCount > 0 ? 'has-attack' : ''}">
+      <div class="yr-box ${y.tradeCount > 0 ? 'has-attack' : ''}" title="當年最大回撤：${y.mddPeakDate} → ${y.mddTroughDate}">
         <div class="yr-title"><span>${y.year}</span>${y.tradeCount > 0 ? '<span>⚡</span>' : ''}</div>
         <div class="yr-money">${fmtWan(y.balanceUsd)}</div>
-        <div class="yr-ret ${y.returnPct >= 0 ? 'pos' : 'neg'}">${fmtPct(y.returnPct)}</div>
+        <div class="yr-ret ${y.returnPct >= 0 ? 'pos' : 'neg'}">報酬 ${fmtPct(y.returnPct)}</div>
+        <div style="font-size:0.74rem;font-weight:700;color:#b91c1c;margin-block-start:2px;">MDD ${Number(y.mddPct || 0).toFixed(1)}%</div>
       </div>
     `).join('');
 
@@ -904,6 +906,52 @@
     }
   }
 
+  // 計算 2000–2026 每個單一資產的「當年度日線最大回撤 MDD (%)」
+  let _assetAnnualMddCache = null;
+  function getAssetAnnualMddMap() {
+    if (_assetAnnualMddCache) return _assetAnnualMddCache;
+    const keys = ['SPY', 'TW0050_TWD', 'TBILL', 'IEF', 'PDBC', 'GLD', 'TW0050_USD', 'QQQ', 'SPMO', 'SPLV'];
+    const map = {};
+    const dates = DATA.dates;
+    for (let yr = 2000; yr <= 2026; yr++) {
+      map[yr] = { dec11: {}, nov30: {} };
+      const yrStr = String(yr);
+      // 找該年最後一個交易日與前一年最後一個交易日作為起算高點
+      let prevEndIdx = -1;
+      let startIdx = -1;
+      let endDecIdx = -1;
+      let endNovIdx = -1;
+      for (let i = 0; i < dates.length; i++) {
+        const y = dates[i].slice(0, 4);
+        if (y < yrStr) prevEndIdx = i;
+        else if (y === yrStr) {
+          if (startIdx === -1) startIdx = i;
+          endDecIdx = i;
+          if (dates[i] <= `${yrStr}-11-30`) endNovIdx = i;
+        }
+      }
+      if (startIdx === -1) continue;
+      const anchorIdx = prevEndIdx >= 0 ? prevEndIdx : startIdx;
+      for (const k of keys) {
+        const arr = DATA.series[k];
+        if (!arr) continue;
+        let peak = arr[anchorIdx];
+        let mddDec = 0;
+        let mddNov = 0;
+        for (let i = startIdx; i <= endDecIdx; i++) {
+          if (arr[i] >= peak) peak = arr[i];
+          const dd = arr[i] / peak - 1;
+          if (dd < mddDec) mddDec = dd;
+          if (i <= endNovIdx && dd < mddNov) mddNov = dd;
+        }
+        map[yr].dec11[k] = Number((mddDec * 100).toFixed(2));
+        map[yr].nov30[k] = Number((mddNov * 100).toFixed(2));
+      }
+    }
+    _assetAnnualMddCache = map;
+    return map;
+  }
+
   // =====================================================
   // 📊 支線三：跑分圖表總覽 ＆ 歷史視覺化儀表板
   // =====================================================
@@ -980,6 +1028,8 @@
     }
 
     const useNov = state.historyCutoff === 'nov30';
+    const hm = state.historyMetric; // 'both' | 'ret' | 'mdd'
+    const mddMap = getAssetAnnualMddMap();
     const heatBg = (v) => {
       if (v == null || Number.isNaN(v)) return '';
       if (v >= 30) return 'background:#bbf7d0;color:#14532d;font-weight:800;';
@@ -989,24 +1039,45 @@
       if (v <= -10) return 'background:#fee2e2;color:#991b1b;';
       return 'background:#fef2f2;color:#b91c1c;';
     };
+    const mddBg = (v) => {
+      if (v == null || Number.isNaN(v)) return '';
+      if (v <= -35) return 'background:#fecaca;color:#7f1d1d;font-weight:800;';
+      if (v <= -20) return 'background:#fee2e2;color:#991b1b;font-weight:700;';
+      if (v <= -10) return 'background:#ffedd5;color:#9a3412;';
+      return 'background:#f8fafc;color:#475569;';
+    };
+    const fmtMdd = (v) => (v != null && !Number.isNaN(v) ? `${Number(v).toFixed(1)}%` : '—');
+    $('bigAnnualCaption').textContent = hm === 'mdd'
+      ? '單位：%（各標的「當年度日線最大回撤 MDD」；紅底＝跌逾 -20%，深紅＝跌逾 -35%）'
+      : hm === 'ret'
+        ? '單位：%（各標的年度總報酬率；綠底漲、紅底跌）'
+        : '單位：%（上排＝年度報酬；下方紅小字＝當年度盤中最大回撤 MDD，依日收盤價精算）';
+
+    const colKeys = ['SPY', 'TW0050_TWD', 'TBILL', 'IEF', 'PDBC', 'GLD', 'TW0050_USD', 'QQQ', 'SPMO', 'SPLV'];
     $('historyTableBody').innerHTML = DATA.annualTable.map(r => {
       const ext = useNov ? r.expanded_nov30 : r.expanded_dec11;
       const t = r.teacher;
       const is26 = r.year === 2026;
       const isActive = r.year === state.histYear;
-      const cell = (v) => `<td style="${heatBg(v)}">${v != null ? fmtPct(v) : '—'}</td>`;
+      const retVals = [
+        useNov && is26 ? ext.SPY : t.SPY,
+        useNov && is26 ? ext.TW0050_TWD : t['0050'],
+        useNov && is26 ? ext.TBILL : t.TBILL,
+        useNov && is26 ? ext.IEF : t.IEF,
+        useNov && is26 ? ext.PDBC : t.PDBC,
+        useNov && is26 ? ext.GLD : t.GLD,
+        ext.TW0050_USD, ext.QQQ, ext.SPMO, ext.SPLV
+      ];
+      const mddObj = (mddMap[r.year] && (useNov && is26 ? mddMap[r.year].nov30 : mddMap[r.year].dec11)) || {};
+      const cellHtml = (retV, k) => {
+        const mv = mddObj[k];
+        if (hm === 'mdd') return `<td style="${mddBg(mv)}">${fmtMdd(mv)}</td>`;
+        if (hm === 'ret') return `<td style="${heatBg(retV)}">${retV != null ? fmtPct(retV) : '—'}</td>`;
+        return `<td style="${heatBg(retV)}line-height:1.25;"><div>${retV != null ? fmtPct(retV) : '—'}</div><div style="font-size:0.7rem;color:#991b1b;font-weight:700;">MDD ${fmtMdd(mv)}</div></td>`;
+      };
       return `<tr class="strat-row ${isActive ? 'is-selected' : ''}" data-pick-yr="${r.year}" style="${isActive ? 'outline:2px solid #1d4ed8;outline-offset:-2px;' : ''}">
         <th scope="row">${isActive ? '▶ ' : ''}${is26 ? (useNov ? '2026 (11/30)' : '2026 (12/11原表)') : r.year}</th>
-        ${cell(useNov && is26 ? ext.SPY : t.SPY)}
-        ${cell(useNov && is26 ? ext.TW0050_TWD : t['0050'])}
-        ${cell(useNov && is26 ? ext.TBILL : t.TBILL)}
-        ${cell(useNov && is26 ? ext.IEF : t.IEF)}
-        ${cell(useNov && is26 ? ext.PDBC : t.PDBC)}
-        ${cell(useNov && is26 ? ext.GLD : t.GLD)}
-        ${cell(ext.TW0050_USD)}
-        ${cell(ext.QQQ)}
-        ${cell(ext.SPMO)}
-        ${cell(ext.SPLV)}
+        ${retVals.map((rv, idx) => cellHtml(rv, colKeys[idx])).join('')}
       </tr>`;
     }).join('');
 
@@ -1017,7 +1088,7 @@
       };
     }
 
-    // 底部統計列（27年平均、最佳、最慘、勝率）
+    // 底部統計列（依目前檢視切換報酬統計／MDD 統計）
     const colExtractors = [
       r => (useNov && r.year === 2026) ? r.expanded_nov30.SPY : r.teacher.SPY,
       r => (useNov && r.year === 2026) ? r.expanded_nov30.TW0050_TWD : r.teacher['0050'],
@@ -1030,6 +1101,13 @@
       r => (useNov ? r.expanded_nov30 : r.expanded_dec11).SPMO,
       r => (useNov ? r.expanded_nov30 : r.expanded_dec11).SPLV
     ];
+    const mddStats = colKeys.map(k => {
+      const mvals = DATA.annualTable.map(r => (mddMap[r.year] && (useNov && r.year === 2026 ? mddMap[r.year].nov30 : mddMap[r.year].dec11)?.[k])).filter(v => v != null && !Number.isNaN(v));
+      const avgMdd = mvals.reduce((a, b) => a + b, 0) / Math.max(1, mvals.length);
+      const worstMdd = Math.min(...mvals);
+      const over20 = mvals.filter(v => v <= -20).length;
+      return { avgMdd, worstMdd, over20 };
+    });
     const colStats = colExtractors.map(fn => {
       const vals = DATA.annualTable.map(fn).filter(v => v != null && !Number.isNaN(v));
       const avg = vals.reduce((a, b) => a + b, 0) / Math.max(1, vals.length);
@@ -1038,12 +1116,15 @@
       const winPct = (vals.filter(v => v > 0).length / Math.max(1, vals.length)) * 100;
       return { avg, max, min, winPct };
     });
-    const statRow = (title, fn, bg) => `<tr style="background:${bg};font-weight:800;"><th scope="row" style="background:${bg};">${title}</th>${colStats.map(fn).join('')}</tr>`;
-    $('historyTableFoot').innerHTML =
-      statRow('27年平均', s => `<td style="color:${s.avg >= 0 ? '#15803d' : '#b91c1c'};">${fmtPct(s.avg)}</td>`, '#f1f5f9') +
-      statRow('最好一年', s => `<td style="color:#15803d;">${fmtPct(s.max)}</td>`, '#f0fdf4') +
-      statRow('最慘一年', s => `<td style="color:#b91c1c;">${fmtPct(s.min)}</td>`, '#fef2f2') +
-      statRow('上漲勝率', s => `<td style="color:#1e3a8a;">${s.winPct.toFixed(0)}%</td>`, '#eff6ff');
+    const statRow = (title, arr, fn, bg) => `<tr style="background:${bg};font-weight:800;"><th scope="row" style="background:${bg};">${title}</th>${arr.map(fn).join('')}</tr>`;
+    $('historyTableFoot').innerHTML = hm === 'mdd'
+      ? statRow('平均年MDD', mddStats, s => `<td style="color:#9a3412;">${fmtMdd(s.avgMdd)}</td>`, '#fff7ed') +
+        statRow('最慘單年MDD', mddStats, s => `<td style="color:#b91c1c;">${fmtMdd(s.worstMdd)}</td>`, '#fef2f2') +
+        statRow('跌逾-20%年數', mddStats, s => `<td style="color:#1e3a8a;">${s.over20} 年</td>`, '#eff6ff')
+      : statRow('27年平均', colStats, s => `<td style="color:${s.avg >= 0 ? '#15803d' : '#b91c1c'};">${fmtPct(s.avg)}</td>`, '#f1f5f9') +
+        statRow('平均年MDD', mddStats, s => `<td style="color:#9a3412;">${fmtMdd(s.avgMdd)}</td>`, '#fff7ed') +
+        statRow('最慘單年MDD', mddStats, s => `<td style="color:#b91c1c;">${fmtMdd(s.worstMdd)}</td>`, '#fef2f2') +
+        statRow('上漲勝率', colStats, s => `<td style="color:#1e3a8a;">${s.winPct.toFixed(0)}%</td>`, '#eff6ff');
   }
 
   // =====================================================
@@ -1147,10 +1228,10 @@
         ...sel.dcaSummary.schedule.map(s => `| 第 ${s.no} 期 | ${s.date} | ${fmtUsd(s.amountUsd)} | ${s.boosted ? '⚡加速' : '一般'} | ${s.marketDdPct}% | ${fmtUsd(s.cashAfterUsd)} | ${fmtUsd(s.portfolioUsd)} |`)
       ] : []),
       ``,
-      `## 二、聚焦策略逐年實拿金額`,
-      `| 年份 | 年底帳戶實拿 (USD) | 當年度報酬率 | 戰術動作次數 |`,
-      `| :--- | ---: | ---: | :---: |`,
-      ...sel.yearly.map(y => `| ${y.year} | ${fmtUsd(y.balanceUsd)} | ${fmtPct(y.returnPct)} | ${y.tradeCount} |`),
+      `## 二、聚焦策略逐年實拿金額 ＆ 當年度最大回撤 MDD`,
+      `| 年份 | 年底帳戶實拿 (USD) | 當年度報酬率 | 當年度 MDD | 高低點日期區間 | 戰術動作次數 |`,
+      `| :--- | ---: | ---: | ---: | :---: | :---: |`,
+      ...sel.yearly.map(y => `| ${y.year} | ${fmtUsd(y.balanceUsd)} | ${fmtPct(y.returnPct)} | ${Number(y.mddPct || 0).toFixed(2)}% | ${y.mddPeakDate || '—'} → ${y.mddTroughDate || '—'} | ${y.tradeCount} |`),
       ``,
       `## 三、同區間策略戰鬥評分排行榜`,
       `| 策略名稱 | 戰鬥評分 | 期末實拿 (USD) | 較純 SPY 差額 | 年化 CAGR | 最大回撤 MDD | 夏普 | 卡瑪 | 攻擊次數 |`,
@@ -1185,6 +1266,19 @@
         const n = DATA.annualTable.find(r => r.year === 2026).expanded_nov30;
         const f = (v) => (v != null ? fmtPct(v) : '—');
         return `| 2026 (題目11/30) | ${f(n.SPY)} | ${f(n.TW0050_TWD)} | ${f(n.TBILL)} | ${f(n.IEF)} | ${f(n.PDBC)} | ${f(n.GLD)} | ${f(n.TW0050_USD)} | ${f(n.QQQ)} | ${f(n.SPMO)} | ${f(n.SPLV)} |`;
+      })(),
+      ``,
+      `## 七、附錄：2000–2026 各標的「當年度日線最大回撤 MDD (%)」`,
+      `| 年份 | SPY | 0050 台幣 | 1-3月 T-Bill | IEF | PDBC | GLD | 0050 USD | QQQ | SPMO | SPLV |`,
+      `| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |`,
+      ...(() => {
+        const mm = getAssetAnnualMddMap();
+        const f = (v) => (v != null ? `${Number(v).toFixed(2)}%` : '—');
+        const rowOf = (lbl, o) => `| ${lbl} | ${f(o.SPY)} | ${f(o.TW0050_TWD)} | ${f(o.TBILL)} | ${f(o.IEF)} | ${f(o.PDBC)} | ${f(o.GLD)} | ${f(o.TW0050_USD)} | ${f(o.QQQ)} | ${f(o.SPMO)} | ${f(o.SPLV)} |`;
+        return [
+          ...DATA.annualTable.map(r => rowOf(r.year === 2026 ? '2026 (至12/11)' : String(r.year), mm[r.year].dec11)),
+          rowOf('2026 (至11/30)', mm[2026].nov30)
+        ];
       })()
     ];
 
@@ -1309,11 +1403,11 @@
 
     rows.push(
       [],
-      ['=== 三、目前聚焦策略逐年實拿金額 ===', sel.name],
-      ['年份', '年底實拿美金(USD)', '當年度報酬(%)', '當年戰術次數']
+      ['=== 三、目前聚焦策略逐年實拿金額 ＆ 當年度 MDD ===', sel.name],
+      ['年份', '年底實拿美金(USD)', '當年度報酬(%)', '當年度MDD(%)', '當年高點日', '當年低點日', '當年戰術次數']
     );
     for (const y of sel.yearly) {
-      rows.push([y.year, y.balanceUsd, y.returnPct, y.tradeCount]);
+      rows.push([y.year, y.balanceUsd, y.returnPct, y.mddPct, y.mddPeakDate || '', y.mddTroughDate || '', y.tradeCount]);
     }
 
     rows.push(
@@ -1374,7 +1468,10 @@
     $('btnExportMd').onclick = exportMarkdownReport;
     $('btnExportCsv').onclick = exportCsvData;
     $('btnExportAnnualCsv').onclick = () => {
+      const mm = getAssetAnnualMddMap();
+      const cks = ['SPY', 'TW0050_TWD', 'TBILL', 'IEF', 'PDBC', 'GLD', 'TW0050_USD', 'QQQ', 'SPMO', 'SPLV'];
       const rows = [
+        ['=== 一、2000-2026 各標的年度報酬率 (%) ==='],
         ['年份', 'SPY_原表(%)', '0050_原表台幣(%)', '1-3月T-Bill_原表(%)', 'IEF_原表(%)', 'PDBC_原表(%)', 'GLD_原表(%)', '0050_USD含匯差(%)', 'QQQ_美國高科技(%)', 'SPMO_動能(%)', 'SPLV_低波動(%)']
       ];
       for (const r of DATA.annualTable) {
@@ -1383,8 +1480,17 @@
       }
       const n = DATA.annualTable.find(r => r.year === 2026).expanded_nov30;
       rows.push(['2026(題目11/30)', n.SPY, n.TW0050_TWD, n.TBILL, n.IEF, n.PDBC, n.GLD, n.TW0050_USD, n.QQQ, n.SPMO, n.SPLV]);
+      rows.push(
+        [],
+        ['=== 二、2000-2026 各標的當年度最大回撤 MDD (%)（依日收盤價精算） ==='],
+        ['年份', 'SPY_MDD(%)', '0050台幣_MDD(%)', 'T-Bill_MDD(%)', 'IEF_MDD(%)', 'PDBC_MDD(%)', 'GLD_MDD(%)', '0050USD_MDD(%)', 'QQQ_MDD(%)', 'SPMO_MDD(%)', 'SPLV_MDD(%)']
+      );
+      for (const r of DATA.annualTable) {
+        rows.push([r.year === 2026 ? '2026(至12/11)' : r.year, ...cks.map(k => mm[r.year].dec11[k])]);
+      }
+      rows.push(['2026(至11/30)', ...cks.map(k => mm[2026].nov30[k])]);
       const csvText = '\uFEFF' + rows.map(r => r.map(csvCell).join(',')).join('\r\n');
-      triggerDownload('2000_2026_各標的年度漲跌原始大表.csv', csvText, 'text/csv;charset=utf-8');
+      triggerDownload('2000_2026_各標的年度漲跌與MDD大表.csv', csvText, 'text/csv;charset=utf-8');
     };
 
     const jsonDlg = $('jsonDialog');
@@ -1555,6 +1661,13 @@
       btn.onclick = () => {
         state.historyCutoff = btn.dataset.histCutoff;
         for (const b of document.querySelectorAll('[data-hist-cutoff]')) b.setAttribute('aria-pressed', String(b === btn));
+        renderHistory();
+      };
+    }
+    for (const btn of document.querySelectorAll('[data-hist-metric]')) {
+      btn.onclick = () => {
+        state.historyMetric = btn.dataset.histMetric;
+        for (const b of document.querySelectorAll('[data-hist-metric]')) b.setAttribute('aria-pressed', String(b === btn));
         renderHistory();
       };
     }

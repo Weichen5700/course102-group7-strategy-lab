@@ -511,18 +511,25 @@
         </div>
       </div>
 
-      <!-- 直接展開：2000–2026（27 年）× 各標的年度漲跌大表 -->
+      <!-- 直接展開：2000–2026（27 年）× 各標的年度漲跌 ＋ 年度 MDD 大表 -->
       <div class="card" id="bigAnnualTableCard">
         <div class="card-header">
           <div>
-            <h2 class="card-title">🗂️ 2000–2026（27 年）× 各標的年度漲跌大表</h2>
-            <div style="font-size:0.8rem;color:#64748b;">左 6 欄＝老師原始數據一字不刪；右 4 欄＝0050(USD 含匯差) ＋ QQQ / SPMO / SPLV。點任一年份會連動上方長條圖！</div>
+            <h2 class="card-title">🗂️ 2000–2026（27 年）× 各標的年度漲跌 ＆ 當年度 MDD 大表</h2>
+            <div style="font-size:0.8rem;color:#64748b;">左 6 欄＝老師原始數據一字不刪；右 4 欄＝0050(USD 含匯差) ＋ QQQ / SPMO / SPLV。MDD 均依日收盤價精算！</div>
           </div>
-          <button type="button" class="btn btn-primary" id="btnExportAnnualCsv" style="font-size:0.78rem;padding:0.32rem 0.68rem;">📥 下載這張 27 年大表 (CSV)</button>
+          <div style="display:flex;flex-wrap:wrap;align-items:center;gap:0.45rem;">
+            <div class="seg-group" role="group" aria-label="27年大表顯示指標">
+              <button type="button" class="seg-btn" data-hist-metric="both" aria-pressed="true">報酬 ＋ MDD</button>
+              <button type="button" class="seg-btn" data-hist-metric="ret" aria-pressed="false">只看報酬</button>
+              <button type="button" class="seg-btn" data-hist-metric="mdd" aria-pressed="false">只看年度 MDD</button>
+            </div>
+            <button type="button" class="btn btn-primary" id="btnExportAnnualCsv" style="font-size:0.78rem;padding:0.32rem 0.68rem;">📥 下載 27 年大表 (含MDD)</button>
+          </div>
         </div>
-        <div tabindex="0" role="region" aria-label="2000至2026完整年度報酬明細表" class="table-wrapper" style="max-block-size:640px;">
+        <div tabindex="0" role="region" aria-label="2000至2026完整年度報酬與MDD明細表" class="table-wrapper" style="max-block-size:660px;">
           <table>
-            <caption>單位：%（綠底漲、紅底跌，顏色越深漲跌幅越大；底部附 27 年平均、最佳、最慘與勝率）</caption>
+            <caption id="bigAnnualCaption">單位：%（上排＝年度報酬；小字紅字＝當年度盤中最大回撤 MDD；2000–2005 商品 PDBC 與 2000 初黃金因代理平滑回填僅供參考）</caption>
             <thead>
               <tr>
                 <th>年份</th>
