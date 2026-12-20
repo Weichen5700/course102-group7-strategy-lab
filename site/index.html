@@ -150,6 +150,7 @@
                 <input type="checkbox" id="chkDcaBoost" checked>
                 大盤跌破 -20% 時自動 3.5 倍加速扣款
               </label>
+              <div id="dcaLivePreview" style="margin-block-start:0.5rem;padding:0.45rem 0.6rem;background:#ffffff;border:1px solid #67e8f9;border-radius:7px;font-size:0.78rem;line-height:1.5;color:#0f172a;"></div>
             </div>
           </div>
 
@@ -317,6 +318,31 @@
                 <tbody id="strategyTableBody"></tbody>
               </table>
             </div>
+          </section>
+
+          <section class="card" id="dcaScheduleCard" hidden aria-labelledby="dcaCardTitle">
+            <h2 class="card-title" id="dcaCardTitle" style="margin-block-end:0.65rem;">💵 定期定額分期明細（保留幾成短債、分幾期、每次買多少錢）</h2>
+            <div class="dca-summary-grid" id="dcaSummaryGrid"></div>
+            <details class="raw-data-drawer" style="margin-block-start:0.7rem;" open>
+              <summary id="dcaTableSummary">展開查看每一期實際扣款紀錄</summary>
+              <div tabindex="0" role="region" aria-label="定期定額逐期扣款明細表" class="table-wrapper" style="margin-block-start:0.55rem;max-block-size:360px;">
+                <table class="stackable-table">
+                  <thead>
+                    <tr>
+                      <th>期數</th>
+                      <th>扣款日期</th>
+                      <th>本次投入</th>
+                      <th>狀態</th>
+                      <th>當時股市跌幅</th>
+                      <th>各標的買入金額</th>
+                      <th>扣完剩餘短債</th>
+                      <th>當日總資產</th>
+                    </tr>
+                  </thead>
+                  <tbody id="dcaScheduleBody"></tbody>
+                </table>
+              </div>
+            </details>
           </section>
 
           <section class="card" aria-labelledby="tradeSectionTitle">

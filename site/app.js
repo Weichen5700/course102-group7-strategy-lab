@@ -336,6 +336,7 @@
       </div>
     `).join('');
 
+    renderDcaPanel(sel);
     renderTradeTimeline(sel);
     renderStrategyTable(spy);
   }
@@ -391,6 +392,26 @@
     $('attackConfigBox').hidden = cp.mode === 'cash_dca';
     $('inpDcaMonths').value = cp.dcaMonths || 36;
     $('chkDcaBoost').checked = Boolean(cp.dcaDipBoost);
+    const customResForDca = state.results.find(r => r.planId === 'p_live_custom');
+    const dcaInfoLive = customResForDca?.dcaSummary;
+    if (dcaInfoLive) {
+      const splitTxt = Object.entries(dcaInfoLive.perAssetMonthlyUsd)
+        .map(([k, amt]) => `${k === 'TW0050_USD' ? '0050' : (k === 'TBILL' ? '短債' : k)} ${fmtUsd(amt)}`)
+        .join(' ＋ ');
+      $('dcaLivePreview').innerHTML =
+        `<div><strong>保留短債墊：</strong>${dcaInfoLive.cashFloorPct}%（<strong>${fmtUsd(dcaInfoLive.cashFloorUsd)}</strong>）</div>` +
+        `<div><strong>分期池總額：</strong>${fmtUsd(dcaInfoLive.dcaPoolUsd)}</div>` +
+        `<div><strong>計畫 / 實際本金期數：</strong>原定 <strong>${dcaInfoLive.plannedMonths} 期</strong>（${dcaInfoLive.principalMonths} 期買完本金）</div>` +
+        `<div><strong>平常每次買：</strong><strong>${fmtUsd(dcaInfoLive.baseMonthlyUsd)}</strong>（${splitTxt || '—'}）</div>` +
+        (dcaInfoLive.boostMultiplier > 1
+          ? `<div style="color:#b45309;"><strong>股災加速每次：</strong>${fmtUsd(dcaInfoLive.boostMonthlyUsd)}（${dcaInfoLive.boostMultiplier} 倍 · 主加速 ${dcaInfoLive.boostCount} 期）</div>`
+          : '') +
+        (dcaInfoLive.interestReinvestMonths > 0
+          ? `<div style="color:#475569;"><strong>領息自動滾入：</strong>後續 ${dcaInfoLive.interestReinvestMonths} 個月僅滾入短債利息零頭</div>`
+          : '');
+    } else {
+      $('dcaLivePreview').textContent = '';
+    }
 
     let sum = 0;
     for (const k of getActiveAssetKeys()) {
@@ -436,6 +457,68 @@
     badge.style.color = !atk.enabled ? '#475569' : (atkCount > 0 ? '#15803d' : '#b91c1c');
 
     $('contractText').textContent = ENG.describeStrategyRule(cp);
+  }
+
+  function renderDcaPanel(sel) {
+    const card = $('dcaScheduleCard');
+    const info = sel?.dcaSummary;
+    if (!info) {
+      card.hidden = true;
+      return;
+    }
+    card.hidden = false;
+    const labelOf = { SPY: 'SPY', TW0050_USD: '0050', TBILL: '短債', IEF: '中債', GLD: '黃金', PDBC: '商品', QQQ: 'QQQ', SPMO: 'SPMO', SPLV: 'SPLV' };
+    const splitSummary = Object.entries(info.perAssetMonthlyUsd)
+      .map(([k, v]) => `${labelOf[k] || k} ${fmtUsd(v)}`)
+      .join(' ＋ ');
+
+    $('dcaCardTitle').textContent = `💵 定期定額分期明細（${sel.shortName}）`;
+    $('dcaSummaryGrid').innerHTML = `
+      <div class="dca-stat-box">
+        <small>① 永久保留短債現金墊</small>
+        <strong>${fmtUsd(info.cashFloorUsd)}</strong>
+        <span>佔 ${info.cashFloorPct}%（領短債利息）</span>
+      </div>
+      <div class="dca-stat-box">
+        <small>② 分批進場期數</small>
+        <strong>${info.principalMonths} 期買完本金</strong>
+        <span>原定 ${info.plannedMonths} 期（${info.firstDate || '—'} ～ ${info.principalEndDate || info.lastDate || '—'}）</span>
+      </div>
+      <div class="dca-stat-box">
+        <small>③ 平常每期（月）買多少</small>
+        <strong>${fmtUsd(info.baseMonthlyUsd)}</strong>
+        <span>${splitSummary || '—'}</span>
+      </div>
+      <div class="dca-stat-box">
+        <small>④ 股災加速每期買多少</small>
+        <strong>${info.boostMultiplier > 1 ? fmtUsd(info.boostMonthlyUsd) : '未開啟'}</strong>
+        <span>${info.boostMultiplier > 1 ? `跌破 -20% 啟動 3.5 倍 · 主加速 ${info.boostCount} 期` : '固定每期金額'}</span>
+      </div>
+      <div class="dca-stat-box">
+        <small>⑤ 利息再投入 ＆ 剩餘短債</small>
+        <strong>剩 ${fmtUsd(info.endingCashUsd)}</strong>
+        <span>${info.interestReinvestMonths > 0 ? `本金買完後再將 ${info.interestReinvestMonths} 次月息滾入股市` : `累計投入 ${fmtUsd(info.totalDeployedUsd)}`}</span>
+      </div>
+    `;
+    $('dcaTableSummary').textContent = `展開查看逐期扣款紀錄（實際共 ${info.schedule.length} 期，每期日期與金額全列出）`;
+    $('dcaScheduleBody').innerHTML = info.schedule.map(row => {
+      const splitStr = Object.entries(row.split || {}).map(([k, v]) => `${labelOf[k] || k} ${fmtUsd(v)}`).join(' / ');
+      const tagHtml = row.no > info.principalMonths
+        ? '<span class="score-pill" style="background:#f1f5f9;color:#475569;">月息滾入</span>'
+        : (row.boosted ? '<span class="score-pill" style="background:#fef3c7;color:#b45309;">⚡ 加速</span>' : '一般');
+      return `
+        <tr ${row.boosted && row.no <= info.principalMonths ? 'style="background:#fffbeb;"' : ''}>
+          <th scope="row">第 ${row.no} 期</th>
+          <td data-label="扣款日期">${row.date}</td>
+          <td data-label="本次投入"><strong>${fmtUsd(row.amountUsd)}</strong></td>
+          <td data-label="狀態">${tagHtml}</td>
+          <td data-label="當時股市跌幅" class="${row.marketDdPct <= -20 ? 'neg' : ''}">${row.marketDdPct.toFixed(1)}%</td>
+          <td data-label="各標的買入">${splitStr}</td>
+          <td data-label="扣完剩餘短債">${fmtUsd(row.cashAfterUsd)}</td>
+          <td data-label="當日總資產">${fmtUsd(row.portfolioUsd)}</td>
+        </tr>
+      `;
+    }).join('');
   }
 
   function renderTradeTimeline(sel) {
@@ -967,7 +1050,8 @@
           sharpe: sel.sharpe,
           calmar: sel.calmar,
           attackTriggers: sel.trades.filter(t => t.type === 'attack').length
-        }
+        },
+        dcaSummary: sel.dcaSummary || null
       }
     };
   }
@@ -1002,6 +1086,19 @@
       `- **A. 股債共舞的策略，可以應付股災嗎？**\n  ${sc.summaryA}`,
       `- **B. 可以穩定獲利嗎？**\n  ${sc.summaryB}`,
       `- **C. 可以加入何種資產、戰術調整，以獲得超額報酬？**\n  ${sc.summaryC}`,
+      ...(sel.dcaSummary ? [
+        ``,
+        `### 定期定額分期明細（30% 等比例短債現金池 ＋ 逐月進場）`,
+        `- **永久保留短債現金墊**：${sel.dcaSummary.cashFloorPct}%（${fmtUsd(sel.dcaSummary.cashFloorUsd)}）`,
+        `- **分批進場總池**：${fmtUsd(sel.dcaSummary.dcaPoolUsd)}`,
+        `- **原定 / 實際買完本金期數**：原定 ${sel.dcaSummary.plannedMonths} 期，實際 **${sel.dcaSummary.principalMonths} 期**買完本金（${sel.dcaSummary.firstDate} ～ ${sel.dcaSummary.principalEndDate}）；後續 ${sel.dcaSummary.interestReinvestMonths} 個月僅將短債月息滾入股市`,
+        `- **平常每期投入金額**：${fmtUsd(sel.dcaSummary.baseMonthlyUsd)}（${Object.entries(sel.dcaSummary.perAssetMonthlyUsd).map(([k, v]) => `${k === 'TW0050_USD' ? '0050' : k} ${fmtUsd(v)}`).join(' ＋ ')}）`,
+        `- **股災加速每期投入**：${sel.dcaSummary.boostMultiplier > 1 ? `${fmtUsd(sel.dcaSummary.boostMonthlyUsd)}（共觸發 ${sel.dcaSummary.boostCount} 期）` : '未開啟'}`,
+        ``,
+        `| 期數 | 扣款日期 | 本次金額 (USD) | 模式 | 當時股市跌幅 | 扣後剩餘短債 | 當日總資產 |`,
+        `| :---: | :---: | ---: | :---: | ---: | ---: | ---: |`,
+        ...sel.dcaSummary.schedule.map(s => `| 第 ${s.no} 期 | ${s.date} | ${fmtUsd(s.amountUsd)} | ${s.boosted ? '⚡加速' : '一般'} | ${s.marketDdPct}% | ${fmtUsd(s.cashAfterUsd)} | ${fmtUsd(s.portfolioUsd)} |`)
+      ] : []),
       ``,
       `## 二、聚焦策略逐年實拿金額`,
       `| 年份 | 年底帳戶實拿 (USD) | 當年度報酬率 | 戰術動作次數 |`,
@@ -1110,11 +1207,15 @@
         '轉買標的', focusAtk.enabled ? (targetNameMap[focusAtk.buyTarget] || focusAtk.buyTarget) : '—',
         '收割條件', focusAtk.enabled ? (exitNameMap[focusAtk.exitMode] || focusAtk.exitMode) : '—'
       ],
+      ...(sel.dcaSummary ? [
+        ['定期定額現金墊(USD)', sel.dcaSummary.cashFloorUsd, '分批總池(USD)', sel.dcaSummary.dcaPoolUsd, '預計期數(月)', sel.dcaSummary.plannedMonths, '買完本金期數', sel.dcaSummary.principalMonths, '後續月息滾入期數', sel.dcaSummary.interestReinvestMonths, '平常每期(USD)', sel.dcaSummary.baseMonthlyUsd, '加速每期(USD)', sel.dcaSummary.boostMonthlyUsd]
+      ] : []),
       [],
       ['=== 二、同區間所有策略排行榜（含各策略完整資產比例與攻勢參數） ==='],
       [
         '策略代碼', '策略名稱', '版本', '投資方式', '再平衡',
         'SPY(%)', '0050(%)', 'T-Bill(%)', 'IEF(%)', 'GLD(%)', 'PDBC(%)', 'QQQ(%)', 'SPMO(%)', 'SPLV(%)',
+        '現金墊(USD)', '預計期數', '實際期數', '平常每期(USD)', '加速每期(USD)',
         '啟用攻勢', '監控訊號', '觸發跌幅(%)', '割防禦(%)', '轉買標的', '收割條件',
         '戰力分', '總投入美金', '期末實拿美金', '淨利美金', '較純SPY差額', '總報酬(%)', '年化CAGR(%)', '最大回撤MDD(%)', '夏普', '卡瑪', '攻擊次數', '白話策略說明'
       ]
@@ -1124,11 +1225,13 @@
       const pObj = allPlans.find(p => p.id === r.planId) || {};
       const nw = getNormalizedWeights(pObj);
       const atk = pObj.attack || {};
+      const ds = r.dcaSummary;
       rows.push([
         r.planId, r.name, r.tier === 'advanced' ? '進階' : '基本',
         modeNameMap[pObj.mode] || pObj.mode || '單筆投入',
         rebNameMap[pObj.rebalance] || pObj.rebalance || '每年底',
         ...ENG.ASSET_KEYS.map(k => nw[k]),
+        ds ? ds.cashFloorUsd : '', ds ? ds.plannedMonths : '', ds ? ds.actualMonths : '', ds ? ds.baseMonthlyUsd : '', ds ? ds.boostMonthlyUsd : '',
         atk.enabled ? '是' : '否',
         atk.enabled ? (atk.signalMode === 'dual' ? '台美雙引擎' : '單看SPY') : '',
         atk.enabled ? -Number(atk.dropPct || 0) : '',
@@ -1140,6 +1243,21 @@
         r.trades.filter(t => t.type === 'attack').length,
         ENG.describeStrategyRule(pObj)
       ]);
+    }
+
+    if (sel.dcaSummary) {
+      rows.push(
+        [],
+        ['=== 定期定額逐期扣款明細 ===', sel.name],
+        ['期數', '扣款日期', '本次投入(USD)', '是否加速', '當時股市跌幅(%)', 'SPY買入(USD)', '0050買入(USD)', '其他買入(USD)', '扣後剩餘短債(USD)', '當日總資產(USD)']
+      );
+      for (const s of sel.dcaSummary.schedule) {
+        const spyBuy = s.split?.SPY || 0;
+        const twBuy = s.split?.TW0050_USD || 0;
+        const otherBuy = Object.entries(s.split || {}).filter(([k]) => k !== 'SPY' && k !== 'TW0050_USD').reduce((a, [, v]) => a + v, 0);
+        const modeTxt = s.no > sel.dcaSummary.principalMonths ? '月息滾入' : (s.boosted ? '加速3.5倍' : '一般');
+        rows.push([s.no, s.date, s.amountUsd, modeTxt, s.marketDdPct, spyBuy, twBuy, otherBuy, s.cashAfterUsd, s.portfolioUsd]);
+      }
     }
 
     rows.push(

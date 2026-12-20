@@ -113,18 +113,20 @@
 
     // 高現金保留 + 定期定額 (DCA) 初始化
     let cashFloorRatio = 0;
+    let dcaPlannedMonths = 0;
     let baseMonthlyBuy = 0;
     let dcaEqWeights = new Float64Array(activeKeys.length);
     let dcaBoostActive = false;
     let dcaSpyPeak = spyArr[sIdx];
     let dcaTwPeak = twArr[sIdx];
+    const dcaSchedule = [];
 
     if (isCashDca && tbillPos >= 0) {
       holdings[tbillPos] = initCap;
       cashFloorRatio = wBase[tbillPos]; // 以使用者設定的 TBILL 比重作為永久保留高現金安全墊
       const investableRatio = Math.max(0, 1.0 - cashFloorRatio);
-      const months = Math.max(6, Number(plan.dcaMonths) || 36);
-      baseMonthlyBuy = (initCap * investableRatio) / months;
+      dcaPlannedMonths = Math.max(6, Number(plan.dcaMonths) || 36);
+      baseMonthlyBuy = (initCap * investableRatio) / dcaPlannedMonths;
       if (investableRatio > 1e-9) {
         for (let j = 0; j < activeKeys.length; j++) {
           if (j !== tbillPos) dcaEqWeights[j] = wBase[j] / investableRatio;
@@ -259,10 +261,26 @@
           }
           const actualBuy = Math.min(avail, buyAmt);
           if (actualBuy > 50) {
+            const isBoosted = Boolean(plan.dcaDipBoost && worstDd <= -0.20);
             holdings[tbillPos] -= actualBuy;
+            const split = {};
             for (let j = 0; j < activeKeys.length; j++) {
-              if (j !== tbillPos) holdings[j] += actualBuy * dcaEqWeights[j];
+              if (j !== tbillPos && dcaEqWeights[j] > 0) {
+                const amt = actualBuy * dcaEqWeights[j];
+                holdings[j] += amt;
+                split[activeKeys[j]] = Math.round(amt);
+              }
             }
+            dcaSchedule.push({
+              no: dcaSchedule.length + 1,
+              date: dStr,
+              amountUsd: Math.round(actualBuy),
+              boosted: isBoosted,
+              marketDdPct: Number((worstDd * 100).toFixed(2)),
+              cashAfterUsd: Math.round(holdings[tbillPos]),
+              portfolioUsd: Math.round(totalVal),
+              split
+            });
           }
         }
       }
@@ -546,6 +564,38 @@
     }
     if (sampleIndices[sampleIndices.length - 1] !== len - 1) sampleIndices.push(len - 1);
 
+    const perAssetMonthlyUsd = {};
+    if (isCashDca && tbillPos >= 0) {
+      for (let j = 0; j < activeKeys.length; j++) {
+        if (j !== tbillPos && dcaEqWeights[j] > 0) {
+          perAssetMonthlyUsd[activeKeys[j]] = Math.round(baseMonthlyBuy * dcaEqWeights[j]);
+        }
+      }
+    }
+    const principalDoneIdx = dcaSchedule.reduce((last, s, idx) => (s.amountUsd >= baseMonthlyBuy * 0.25 ? idx : last), -1);
+    const principalMonths = principalDoneIdx >= 0 ? principalDoneIdx + 1 : dcaSchedule.length;
+    const interestReinvestMonths = Math.max(0, dcaSchedule.length - principalMonths);
+    const dcaSummary = (isCashDca && tbillPos >= 0) ? {
+      cashFloorPct: Number((cashFloorRatio * 100).toFixed(2)),
+      cashFloorUsd: Math.round(initCap * cashFloorRatio),
+      dcaPoolUsd: Math.round(initCap * (1 - cashFloorRatio)),
+      plannedMonths: dcaPlannedMonths,
+      principalMonths,
+      principalEndDate: principalDoneIdx >= 0 ? dcaSchedule[principalDoneIdx].date : null,
+      interestReinvestMonths,
+      actualMonths: dcaSchedule.length,
+      baseMonthlyUsd: Math.round(baseMonthlyBuy),
+      boostMultiplier: plan.dcaDipBoost ? 3.5 : 1,
+      boostMonthlyUsd: Math.round(baseMonthlyBuy * (plan.dcaDipBoost ? 3.5 : 1)),
+      boostCount: dcaSchedule.filter(s => s.boosted && s.amountUsd >= baseMonthlyBuy * 0.25).length,
+      totalDeployedUsd: Math.round(dcaSchedule.reduce((a, s) => a + s.amountUsd, 0)),
+      firstDate: dcaSchedule[0]?.date || null,
+      lastDate: dcaSchedule[dcaSchedule.length - 1]?.date || null,
+      endingCashUsd: Math.round(holdings[tbillPos]),
+      perAssetMonthlyUsd,
+      schedule: dcaSchedule
+    } : null;
+
     return {
       planId: plan.id,
       name: plan.name,
@@ -571,6 +621,7 @@
       mddRecoveryDate: recIdx >= 0 ? dates[recIdx] : '尚未回到前高',
       recoveryDays: recIdx >= 0 ? Math.round((Date.parse(dates[recIdx]) - Date.parse(dates[mddPeakIdx])) / 86400000) : null,
       trades,
+      dcaSummary,
       yearly,
       chartDates: sampleIndices.map(st => dates[sIdx + st]),
       chartNav: sampleIndices.map(st => Math.round(nav[st])),
