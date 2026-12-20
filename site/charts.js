@@ -700,37 +700,72 @@
   }
 
   // =========================================================
-  // 7. 支線三：九大資產學派「波動度 vs 年化報酬」跑分氣泡圖
+  // 7. 支線三：九大資產學派「波動度 vs 年化報酬」跑分氣泡圖（支援起訖年份、排除單一年與基準殘影箭頭）
   // =========================================================
-  function drawAssetSchoolScatter(canvas, data, includeAdvanced) {
-    const env = prepCanvas(canvas, 310);
-    if (!env) return;
+  function calcAssetWindowStats(data, key, startYr, endYr, excludeYears) {
+    const s = data.series[key];
+    const dates = data.dates;
+    const excl = excludeYears instanceof Set ? excludeYears : new Set(excludeYears || []);
+    const nav = [1];
+    let dayCount = 0;
+    for (let i = 1; i < dates.length; i++) {
+      const y = Number(dates[i].slice(0, 4));
+      if (y < startYr || y > endYr || excl.has(y)) continue;
+      nav.push(nav[nav.length - 1] * (s[i] / s[i - 1]));
+      dayCount++;
+    }
+    const yrs = Math.max(0.05, dayCount / 252);
+    const cagr = dayCount > 0 ? (Math.pow(nav[nav.length - 1], 1 / yrs) - 1) * 100 : 0;
+    const rets = [];
+    for (let i = 5; i < nav.length; i += 5) rets.push(nav[i] / nav[i - 5] - 1);
+    const mean = rets.reduce((x, y) => x + y, 0) / Math.max(1, rets.length);
+    const vari = rets.reduce((x, y) => x + (y - mean) ** 2, 0) / Math.max(1, rets.length - 1);
+    const vol = Math.sqrt(vari * (252 / 5)) * 100;
+    return { cagr, vol, dayCount, totalReturnPct: (nav[nav.length - 1] - 1) * 100 };
+  }
+
+  function drawAssetSchoolScatter(canvas, data, includeAdvanced, opts = {}) {
+    const env = prepCanvas(canvas, 370);
+    if (!env) return [];
     const { ctx, W, H } = env;
     const basicSet = new Set(['SPY', 'TW0050_USD', 'TBILL', 'IEF', 'GLD', 'PDBC']);
     const list = data.assets.filter(a => includeAdvanced || basicSet.has(a.key));
+    const startYr = Number(opts.startYr || 2000);
+    const endYr = Number(opts.endYr || 2026);
+    const excludeYears = opts.excludeYears instanceof Set ? opts.excludeYears : new Set(opts.excludeYears || []);
+    const showGhost = opts.showGhost !== false && (startYr !== 2000 || endYr !== 2026 || excludeYears.size > 0);
 
-    // 從 2000–2026 計算真實 CAGR 與年化波動度（週頻）
     const stats = list.map(a => {
-      const s = data.series[a.key];
-      const yrs = (Date.parse(data.dates[data.dates.length - 1]) - Date.parse(data.dates[0])) / (86400000 * 365.2425);
-      const cagr = (Math.pow(s[s.length - 1] / s[0], 1 / yrs) - 1) * 100;
-      const rets = [];
-      for (let i = 5; i < s.length; i += 5) rets.push(s[i] / s[i - 5] - 1);
-      const mean = rets.reduce((x, y) => x + y, 0) / rets.length;
-      const vari = rets.reduce((x, y) => x + (y - mean) ** 2, 0) / Math.max(1, rets.length - 1);
-      const vol = Math.sqrt(vari * (252 / 5)) * 100;
-      return { ...a, cagr, vol, isAdv: !basicSet.has(a.key) };
+      const cur = calcAssetWindowStats(data, a.key, startYr, endYr, excludeYears);
+      const base = calcAssetWindowStats(data, a.key, 2000, 2026, new Set());
+      return {
+        ...a,
+        cagr: cur.cagr,
+        vol: cur.vol,
+        dayCount: cur.dayCount,
+        baseCagr: base.cagr,
+        baseVol: base.vol,
+        diffCagr: cur.cagr - base.cagr,
+        diffVol: cur.vol - base.vol,
+        isAdv: !basicSet.has(a.key)
+      };
     });
 
-    const padL = 62, padR = 44, padT = 26, padB = 42;
+    const allVols = stats.flatMap(x => showGhost ? [x.vol, x.baseVol] : [x.vol]);
+    const allCagrs = stats.flatMap(x => showGhost ? [x.cagr, x.baseCagr] : [x.cagr]);
+    const padL = 62, padR = 56, padT = 30, padB = 44;
     const pw = W - padL - padR;
     const ph = H - padT - padB;
-    const maxVol = Math.max(26, ...stats.map(x => x.vol)) * 1.15;
-    const maxCagr = Math.max(12, ...stats.map(x => x.cagr)) * 1.22;
+    const maxVol = Math.max(24, ...allVols) * 1.15;
+    const minCagrRaw = Math.min(0, ...allCagrs);
+    const minCagr = minCagrRaw < 0 ? Math.floor(minCagrRaw - 1.5) : 0;
+    const maxCagr = Math.max(12, ...allCagrs) * 1.18;
+    const cagrSpan = Math.max(1, maxCagr - minCagr);
     const xOf = (v) => padL + (v / maxVol) * pw;
-    const yOf = (c) => padT + ph - (c / maxCagr) * ph;
+    const yOf = (c) => padT + ph - ((c - minCagr) / cagrSpan) * ph;
 
     ctx.strokeStyle = '#e2e8f0';
+    ctx.lineWidth = 1;
     ctx.fillStyle = '#475569';
     ctx.font = `11px ${FONT}`;
     for (let k = 0; k <= 4; k++) {
@@ -738,27 +773,76 @@
       ctx.beginPath(); ctx.moveTo(xOf(xv), padT); ctx.lineTo(xOf(xv), padT + ph); ctx.stroke();
       ctx.textAlign = 'center';
       ctx.fillText(`${xv.toFixed(0)}%`, xOf(xv), padT + ph + 18);
-      const yv = (maxCagr * k) / 4;
+      const yv = minCagr + (cagrSpan * k) / 4;
       ctx.beginPath(); ctx.moveTo(padL, yOf(yv)); ctx.lineTo(padL + pw, yOf(yv)); ctx.stroke();
       ctx.textAlign = 'right';
       ctx.fillText(`${yv.toFixed(1)}%`, padL - 8, yOf(yv) + 4);
     }
+
+    // 0% 水平參考線（當包含負報酬年份時特別醒目）
+    if (minCagr < 0) {
+      ctx.save();
+      ctx.strokeStyle = '#64748b';
+      ctx.setLineDash([5, 4]);
+      ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.moveTo(padL, yOf(0)); ctx.lineTo(padL + pw, yOf(0)); ctx.stroke();
+      ctx.restore();
+    }
+
     ctx.textAlign = 'center';
     ctx.font = `bold 11.5px ${FONT}`;
     ctx.fillStyle = '#334155';
-    ctx.fillText('年化波動度（越靠左越穩，越靠上賺越快）', padL + pw / 2, H - 6);
+    ctx.fillText('年化波動度（越靠左越穩，越靠上賺越快）', padL + pw / 2, H - 8);
 
-    const labelOffsets = {
-      GLD: { align: 'center', dx: 0, dy: -14 },
-      TW0050_USD: { align: 'center', dx: 0, dy: 21 },
-      SPY: { align: 'left', dx: 13, dy: 4 },
-      PDBC: { align: 'center', dx: 0, dy: 21 },
-      IEF: { align: 'left', dx: 13, dy: 4 },
-      TBILL: { align: 'left', dx: 13, dy: 4 },
-      QQQ: { align: 'center', dx: 0, dy: -15 },
-      SPMO: { align: 'right', dx: -14, dy: -6 },
-      SPLV: { align: 'right', dx: -13, dy: 4 }
-    };
+    // 若啟用殘影對比：先畫 2000–2026 基準淡點與偏移箭頭
+    if (showGhost) {
+      for (const st of stats) {
+        const bx = xOf(st.baseVol), by = yOf(st.baseCagr);
+        const xp = xOf(st.vol), yp = yOf(st.cagr);
+        ctx.save();
+        ctx.strokeStyle = st.color;
+        ctx.globalAlpha = 0.5;
+        ctx.setLineDash([4, 3]);
+        ctx.lineWidth = 1.8;
+        ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(xp, yp); ctx.stroke();
+        ctx.setLineDash([]);
+        // 基準空心淡圓點
+        ctx.beginPath();
+        ctx.arc(bx, by, st.isAdv ? 7 : 6, 0, Math.PI * 2);
+        ctx.fillStyle = '#ffffff';
+        ctx.globalAlpha = 0.85;
+        ctx.fill();
+        ctx.strokeStyle = st.color;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        // 小箭頭方向指示
+        const ang = Math.atan2(yp - by, xp - bx);
+        const dist = Math.hypot(xp - bx, yp - by);
+        if (dist > 18) {
+          const ax = xp - Math.cos(ang) * 12;
+          const ay = yp - Math.sin(ang) * 12;
+          ctx.fillStyle = st.color;
+          ctx.globalAlpha = 0.78;
+          ctx.beginPath();
+          ctx.moveTo(ax, ay);
+          ctx.lineTo(ax - Math.cos(ang - 0.55) * 6, ay - Math.sin(ang - 0.55) * 6);
+          ctx.lineTo(ax - Math.cos(ang + 0.55) * 6, ay - Math.sin(ang + 0.55) * 6);
+          ctx.closePath();
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+      // 圖例說明小標
+      ctx.save();
+      ctx.textAlign = 'right';
+      ctx.font = `11px ${FONT}`;
+      ctx.fillStyle = '#475569';
+      ctx.fillText('○ 空心淡點＝2000–2026 全期基準　● 實心點＝目前篩選區間', padL + pw, 16);
+      ctx.restore();
+    }
+
+    // 繪製目前實心氣泡與智慧防重疊標籤
+    const placedBoxes = [];
     for (const st of stats) {
       const xp = xOf(st.vol), yp = yOf(st.cagr);
       ctx.save();
@@ -766,17 +850,46 @@
       ctx.arc(xp, yp, st.isAdv ? 11 : 9, 0, Math.PI * 2);
       ctx.fillStyle = st.color;
       ctx.fill();
-      ctx.lineWidth = st.isAdv ? 3 : 1.5;
+      ctx.lineWidth = st.isAdv ? 3 : 1.8;
       ctx.strokeStyle = st.isAdv ? '#0f172a' : '#ffffff';
       ctx.stroke();
-      ctx.fillStyle = '#0f172a';
+
       ctx.font = `bold 11px ${FONT}`;
-      const offCfg = labelOffsets[st.key] || { align: xp > padL + pw * 0.72 ? 'right' : 'left', dx: xp > padL + pw * 0.72 ? -14 : 14, dy: 4 };
-      ctx.textAlign = offCfg.align;
       const tag = st.isAdv ? `★${st.name.split(' ')[0]}` : st.name.split(' ')[0];
-      ctx.fillText(`${tag} (${st.cagr.toFixed(1)}%)`, xp + offCfg.dx, yp + offCfg.dy);
+      const text = showGhost
+        ? `${tag} ${st.cagr.toFixed(1)}% (${st.diffCagr >= 0 ? '+' : ''}${st.diffCagr.toFixed(1)})`
+        : `${tag} (${st.cagr.toFixed(1)}%)`;
+      const tw = ctx.measureText(text).width;
+      const th = 14;
+      const candidates = [
+        { tx: xp, ty: yp - 14, align: 'center' },
+        { tx: xp, ty: yp + 22, align: 'center' },
+        { tx: xp + 13, ty: yp + 4, align: 'left' },
+        { tx: xp - 13, ty: yp + 4, align: 'right' },
+        { tx: xp + 13, ty: yp - 12, align: 'left' },
+        { tx: xp - 13, ty: yp - 12, align: 'right' }
+      ];
+      let chosen = candidates[0];
+      for (const c of candidates) {
+        const left = c.align === 'center' ? c.tx - tw / 2 : (c.align === 'right' ? c.tx - tw : c.tx);
+        const top = c.ty - th + 3;
+        if (left < padL - 2 || left + tw > W - 4 || top < padT - 12 || top + th > H - 22) continue;
+        const hit = placedBoxes.some(b => !(left + tw + 3 < b.l || left > b.r + 3 || top + th + 2 < b.t || top > b.b + 2));
+        if (!hit) { chosen = c; break; }
+      }
+      const cl = chosen.align === 'center' ? chosen.tx - tw / 2 : (chosen.align === 'right' ? chosen.tx - tw : chosen.tx);
+      placedBoxes.push({ l: cl, r: cl + tw, t: chosen.ty - th + 3, b: chosen.ty + 3 });
+
+      ctx.textAlign = chosen.align;
+      ctx.fillStyle = '#ffffff';
+      ctx.globalAlpha = 0.86;
+      ctx.fillRect(cl - 2, chosen.ty - 10, tw + 4, 14);
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = '#0f172a';
+      ctx.fillText(text, chosen.tx, chosen.ty);
       ctx.restore();
     }
+    return stats;
   }
 
   // =========================================================

@@ -68,7 +68,11 @@
     raceMetric: 'score',
     histYear: 2022,
     historyCutoff: 'teacher', // 'teacher' (12/11) | 'nov30' (11/30)
-    historyMetric: 'both' // 'both' | 'ret' | 'mdd'
+    historyMetric: 'both', // 'both' | 'ret' | 'mdd'
+    schoolStartYr: 2000,
+    schoolEndYr: 2026,
+    schoolExcludeYears: new Set(),
+    schoolShowGhost: true
   };
 
   let scatterHitBoxes = [];
@@ -1167,8 +1171,8 @@
     // 圖 4：27 年百萬成長曲線
     CHARTS.drawAsset27YrGrowthChart($('asset27YrCanvas'), DATA, state.advancedMode);
 
-    // 圖 5：資產學派風險報酬氣泡圖
-    CHARTS.drawAssetSchoolScatter($('assetSchoolCanvas'), DATA, state.advancedMode);
+    // 圖 5：動態年度區間 × 資產學派風險報酬氣泡圖
+    renderAssetSchoolPanel();
 
     // 摺疊保留區：學派卡片、全組別數字表、27 年原始表
     const basicSet = new Set(ENG.BASIC_ASSET_KEYS);
@@ -1679,6 +1683,73 @@
     }
   }
 
+  function renderAssetSchoolPanel() {
+    const startYr = state.schoolStartYr;
+    const endYr = state.schoolEndYr;
+    const excl = state.schoolExcludeYears;
+    const exclSorted = [...excl].sort((a, b) => a - b);
+    const exclTxt = exclSorted.length ? `（排除 ${exclSorted.join('、')}）` : '';
+
+    $('lblSchoolStart').textContent = String(startYr);
+    $('lblSchoolEnd').textContent = String(endYr);
+    $('rngSchoolStart').value = String(startYr);
+    $('rngSchoolEnd').value = String(endYr);
+    $('chkSchoolGhost').checked = Boolean(state.schoolShowGhost);
+    $('assetSchoolTitle').textContent = `🎯 資產學派風險報酬氣泡圖（${startYr}–${endYr}${exclTxt}）`;
+
+    for (const btn of document.querySelectorAll('[data-school-excl]')) {
+      btn.setAttribute('aria-pressed', String(excl.has(Number(btn.dataset.schoolExcl))));
+    }
+    const isPreset = (p) => {
+      if (p === 'full') return startYr === 2000 && endYr === 2026 && excl.size === 0;
+      if (p === 'no_2426') return startYr === 2000 && endYr === 2023 && excl.size === 0;
+      if (p === 'no_2025_end') return startYr === 2000 && endYr === 2024 && excl.size === 0;
+      if (p === 'skip_2025') return startYr === 2000 && endYr === 2026 && excl.size === 1 && excl.has(2025);
+      if (p === 'post_gfc') return startYr === 2010 && endYr === 2023 && excl.size === 0;
+      return false;
+    };
+    for (const btn of document.querySelectorAll('[data-school-preset]')) {
+      btn.setAttribute('aria-pressed', String(isPreset(btn.dataset.schoolPreset)));
+    }
+
+    const stats = CHARTS.drawAssetSchoolScatter($('assetSchoolCanvas'), DATA, state.advancedMode, {
+      startYr,
+      endYr,
+      excludeYears: excl,
+      showGhost: state.schoolShowGhost
+    }) || [];
+
+    const panel = $('schoolDeltaPanel');
+    if (!panel) return;
+    const isBaseline = startYr === 2000 && endYr === 2026 && excl.size === 0;
+    const sorted = [...stats].sort((a, b) => isBaseline ? (b.cagr - a.cagr) : (a.diffCagr - b.diffCagr));
+    const headTxt = isBaseline
+      ? `<div style="font-weight:800;color:#0f172a;">📊 2000–2026 基準年化排行</div><div style="font-size:0.74rem;color:#64748b;margin-block-end:0.2rem;">點上方「扣 0050 近3年」或「排除 2025 一年」，立刻看哪些資產跌下神壇！</div>`
+      : `<div style="font-weight:800;color:#0f172a;">📉 與全 27 年基準相比變化</div><div style="font-size:0.74rem;color:#64748b;margin-block-end:0.2rem;">依年化差額由掉最多排到升最多（共 ${stats[0]?.dayCount || 0} 交易日）</div>`;
+
+    panel.innerHTML = headTxt + sorted.map(st => {
+      const shortNm = st.name.split(' ')[0];
+      const deltaBadge = isBaseline
+        ? `<span style="font-size:0.73rem;color:#475569;">波動 ${st.vol.toFixed(1)}%</span>`
+        : `<span class="${st.diffCagr >= 0 ? 'pos' : 'neg'}" style="font-size:0.74rem;font-weight:800;">${st.diffCagr >= 0 ? '+' : ''}${st.diffCagr.toFixed(2)} pp</span>`;
+      const subTxt = isBaseline
+        ? ''
+        : `<div style="font-size:0.7rem;color:#64748b;">原 ${st.baseCagr.toFixed(1)}% → 現 ${st.cagr.toFixed(1)}%｜波動 ${st.vol.toFixed(1)}%</div>`;
+      return `<div class="delta-row">
+        <div style="min-inline-size:0;">
+          <div style="font-weight:800;color:#0f172a;">
+            <span style="display:inline-block;inline-size:8px;block-size:8px;border-radius:50%;background:${st.color};margin-inline-end:4px;"></span>${st.isAdv ? '★' : ''}${shortNm}
+          </div>
+          ${subTxt}
+        </div>
+        <div style="text-align:end;white-space:nowrap;">
+          <div style="font-weight:800;color:${st.cagr >= 0 ? '#0f172a' : '#b91c1c'};">${st.cagr.toFixed(2)}%</div>
+          ${deltaBadge}
+        </div>
+      </div>`;
+    }).join('');
+  }
+
   function initControls() {
     for (const btn of document.querySelectorAll('.nav-btn[data-view]')) {
       btn.onclick = () => switchView(btn.dataset.view);
@@ -1962,6 +2033,55 @@
         state.historyMetric = btn.dataset.histMetric;
         for (const b of document.querySelectorAll('[data-hist-metric]')) b.setAttribute('aria-pressed', String(b === btn));
         renderHistory();
+      };
+    }
+
+    // 圖 5：氣泡圖年份區間與排除特定年控制
+    $('rngSchoolStart').oninput = (e) => {
+      const v = Number(e.target.value);
+      state.schoolStartYr = v;
+      if (state.schoolEndYr < v) state.schoolEndYr = v;
+      renderAssetSchoolPanel();
+    };
+    $('rngSchoolEnd').oninput = (e) => {
+      const v = Number(e.target.value);
+      state.schoolEndYr = v;
+      if (state.schoolStartYr > v) state.schoolStartYr = v;
+      renderAssetSchoolPanel();
+    };
+    $('chkSchoolGhost').onchange = (e) => {
+      state.schoolShowGhost = e.target.checked;
+      renderAssetSchoolPanel();
+    };
+    for (const btn of document.querySelectorAll('[data-school-excl]')) {
+      btn.onclick = () => {
+        const y = Number(btn.dataset.schoolExcl);
+        if (state.schoolExcludeYears.has(y)) state.schoolExcludeYears.delete(y);
+        else {
+          // 防止把區間內所有年份都排除
+          const remainCount = [];
+          for (let k = state.schoolStartYr; k <= state.schoolEndYr; k++) {
+            if (k !== y && !state.schoolExcludeYears.has(k)) remainCount.push(k);
+          }
+          if (remainCount.length > 0) state.schoolExcludeYears.add(y);
+        }
+        renderAssetSchoolPanel();
+      };
+    }
+    $('btnSchoolClearExcl').onclick = () => {
+      state.schoolExcludeYears.clear();
+      renderAssetSchoolPanel();
+    };
+    for (const btn of document.querySelectorAll('[data-school-preset]')) {
+      btn.onclick = () => {
+        const p = btn.dataset.schoolPreset;
+        state.schoolExcludeYears.clear();
+        if (p === 'full') { state.schoolStartYr = 2000; state.schoolEndYr = 2026; }
+        else if (p === 'no_2426') { state.schoolStartYr = 2000; state.schoolEndYr = 2023; }
+        else if (p === 'no_2025_end') { state.schoolStartYr = 2000; state.schoolEndYr = 2024; }
+        else if (p === 'skip_2025') { state.schoolStartYr = 2000; state.schoolEndYr = 2026; state.schoolExcludeYears.add(2025); }
+        else if (p === 'post_gfc') { state.schoolStartYr = 2010; state.schoolEndYr = 2023; }
+        renderAssetSchoolPanel();
       };
     }
 

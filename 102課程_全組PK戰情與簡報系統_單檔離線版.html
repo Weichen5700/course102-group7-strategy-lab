@@ -495,6 +495,80 @@ button, input, select { font: inherit; }
   accent-color: #c2410c;
 }
 
+.school-filter-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  background: #f8fafc;
+  border: 1px solid var(--border-light);
+  border-radius: 10px;
+  padding: 0.65rem 0.8rem;
+  margin-block-end: 0.75rem;
+}
+
+.school-range-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem 0.65rem;
+  font-size: 0.84rem;
+}
+
+.school-range-group input[type="range"] {
+  flex: 1;
+  min-inline-size: 120px;
+  accent-color: var(--primary);
+}
+
+.school-range-group span {
+  display: inline-block;
+  min-inline-size: 38px;
+  color: var(--primary);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.chip-sm {
+  padding: 0.18rem 0.48rem;
+  font-size: 0.74rem;
+}
+
+.school-split-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.65fr) 310px;
+  gap: 0.85rem;
+  align-items: stretch;
+}
+
+@media (width < 960px) {
+  .school-split-layout { grid-template-columns: 1fr; }
+}
+
+.school-delta-panel {
+  background: #f8fafc;
+  border: 1px solid var(--border-light);
+  border-radius: 10px;
+  padding: 0.7rem 0.8rem;
+  font-size: 0.8rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.42rem;
+  overflow-y: auto;
+  max-block-size: 370px;
+}
+
+.delta-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 7px;
+  padding: 0.35rem 0.52rem;
+  font-variant-numeric: tabular-nums;
+}
+
 .advanced-drawer {
   margin-block-start: 0.5rem;
   border-block-start: 1px dashed #fbbf24;
@@ -1467,30 +1541,64 @@ dialog h1 { margin-block-start: 0; font-size: 1.25rem; }
         </div>
       </div>
 
-      <!-- 圖 4 & 5：27 年百萬成長曲線 ＋ 學派風險報酬氣泡圖 -->
-      <div class="branch3-grid">
-        <div class="card" style="margin-block-end:0;">
-          <div class="card-header">
-            <div>
-              <h2 class="card-title">📈 100 萬美金放 27 年（2000–2026）單一資產成長曲線</h2>
-              <div style="font-size:0.79rem;color:#64748b;">依上方「基本版 / 進階版」自動顯示老師 6 標的或加入 QQQ/SPMO/SPLV</div>
-            </div>
+      <!-- 圖 4：27 年百萬成長曲線 -->
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">📈 100 萬美金放 27 年（2000–2026）單一資產成長曲線</h2>
+            <div style="font-size:0.79rem;color:#64748b;">依上方「基本版 / 進階版」自動顯示老師 6 標的或加入 QQQ/SPMO/SPLV</div>
           </div>
-          <div class="canvas-box medium">
-            <canvas id="asset27YrCanvas" aria-label="27年單一資產成長曲線圖"></canvas>
+        </div>
+        <div class="canvas-box medium">
+          <canvas id="asset27YrCanvas" aria-label="27年單一資產成長曲線圖"></canvas>
+        </div>
+      </div>
+
+      <!-- 圖 5：動態年度區間 × 資產學派風險報酬氣泡圖（可拉年份 / 排除特定狂飆年！） -->
+      <div class="card" id="assetSchoolCard">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title" id="assetSchoolTitle">🎯 資產學派風險報酬氣泡圖（2000–2026）</h2>
+            <div style="font-size:0.79rem;color:#64748b;">拉動起訖年份或排除極端年份（如 2025 黃金狂飆、2024–2026 台積電 AI 行情），立刻看出誰靠少數幾年拉高年化！</div>
+          </div>
+          <label class="staged-check" for="chkSchoolGhost" style="color:#1e3a8a;">
+            <input type="checkbox" id="chkSchoolGhost" checked>
+            <span>顯示 2000–2026 基準殘影與偏移箭頭</span>
+          </label>
+        </div>
+
+        <div class="school-filter-bar">
+          <div class="school-range-group">
+            <label for="rngSchoolStart"><strong>起：</strong><span id="lblSchoolStart">2000</span></label>
+            <input type="range" id="rngSchoolStart" min="2000" max="2026" step="1" value="2000" aria-label="氣泡圖起始年份">
+            <label for="rngSchoolEnd"><strong>迄：</strong><span id="lblSchoolEnd">2026</span></label>
+            <input type="range" id="rngSchoolEnd" min="2000" max="2026" step="1" value="2026" aria-label="氣泡圖結束年份">
+          </div>
+          <div class="chip-row" style="margin:0;">
+            <button type="button" class="chip" data-school-preset="full" aria-pressed="true">全 27 年 (2000–2026)</button>
+            <button type="button" class="chip" data-school-preset="no_2426">扣 0050 近3年 (2000–2023)</button>
+            <button type="button" class="chip" data-school-preset="no_2025_end">2025 之前 (2000–2024)</button>
+            <button type="button" class="chip" data-school-preset="skip_2025">排除 2025 一年</button>
+            <button type="button" class="chip" data-school-preset="post_gfc">海嘯後・AI 前 (2010–2023)</button>
+          </div>
+          <div style="display:flex;flex-wrap:wrap;align-items:center;gap:0.35rem;font-size:0.78rem;color:#475569;">
+            <strong>排除指定年（可複選）：</strong>
+            <button type="button" class="chip chip-sm" data-school-excl="2000" aria-pressed="false">2000 泡沫</button>
+            <button type="button" class="chip chip-sm" data-school-excl="2008" aria-pressed="false">2008 海嘯</button>
+            <button type="button" class="chip chip-sm" data-school-excl="2020" aria-pressed="false">2020 疫情</button>
+            <button type="button" class="chip chip-sm" data-school-excl="2022" aria-pressed="false">2022 雙殺</button>
+            <button type="button" class="chip chip-sm" data-school-excl="2024" aria-pressed="false">2024 AI</button>
+            <button type="button" class="chip chip-sm" data-school-excl="2025" aria-pressed="false">2025 黃金+64%</button>
+            <button type="button" class="chip chip-sm" data-school-excl="2026" aria-pressed="false">2026</button>
+            <button type="button" class="btn" id="btnSchoolClearExcl" style="padding:0.14rem 0.45rem;font-size:0.72rem;">清除排除</button>
           </div>
         </div>
 
-        <div class="card" style="margin-block-end:0;">
-          <div class="card-header">
-            <div>
-              <h2 class="card-title">🎯 資產學派風險報酬氣泡圖（2000–2026）</h2>
-              <div style="font-size:0.79rem;color:#64748b;">越靠左上角代表波動越低且年化報酬越高；★為進階學派標的</div>
-            </div>
-          </div>
-          <div class="canvas-box medium">
+        <div class="school-split-layout">
+          <div class="canvas-box" style="block-size:370px;">
             <canvas id="assetSchoolCanvas" aria-label="資產學派風險報酬氣泡圖"></canvas>
           </div>
+          <aside class="school-delta-panel" id="schoolDeltaPanel" aria-live="polite"></aside>
         </div>
       </div>
 
@@ -3501,37 +3609,72 @@ window.COURSE102_DATA = {"generatedAt":"2026-12-19","dates":["1999-12-31","2000-
   }
 
   // =========================================================
-  // 7. 支線三：九大資產學派「波動度 vs 年化報酬」跑分氣泡圖
+  // 7. 支線三：九大資產學派「波動度 vs 年化報酬」跑分氣泡圖（支援起訖年份、排除單一年與基準殘影箭頭）
   // =========================================================
-  function drawAssetSchoolScatter(canvas, data, includeAdvanced) {
-    const env = prepCanvas(canvas, 310);
-    if (!env) return;
+  function calcAssetWindowStats(data, key, startYr, endYr, excludeYears) {
+    const s = data.series[key];
+    const dates = data.dates;
+    const excl = excludeYears instanceof Set ? excludeYears : new Set(excludeYears || []);
+    const nav = [1];
+    let dayCount = 0;
+    for (let i = 1; i < dates.length; i++) {
+      const y = Number(dates[i].slice(0, 4));
+      if (y < startYr || y > endYr || excl.has(y)) continue;
+      nav.push(nav[nav.length - 1] * (s[i] / s[i - 1]));
+      dayCount++;
+    }
+    const yrs = Math.max(0.05, dayCount / 252);
+    const cagr = dayCount > 0 ? (Math.pow(nav[nav.length - 1], 1 / yrs) - 1) * 100 : 0;
+    const rets = [];
+    for (let i = 5; i < nav.length; i += 5) rets.push(nav[i] / nav[i - 5] - 1);
+    const mean = rets.reduce((x, y) => x + y, 0) / Math.max(1, rets.length);
+    const vari = rets.reduce((x, y) => x + (y - mean) ** 2, 0) / Math.max(1, rets.length - 1);
+    const vol = Math.sqrt(vari * (252 / 5)) * 100;
+    return { cagr, vol, dayCount, totalReturnPct: (nav[nav.length - 1] - 1) * 100 };
+  }
+
+  function drawAssetSchoolScatter(canvas, data, includeAdvanced, opts = {}) {
+    const env = prepCanvas(canvas, 370);
+    if (!env) return [];
     const { ctx, W, H } = env;
     const basicSet = new Set(['SPY', 'TW0050_USD', 'TBILL', 'IEF', 'GLD', 'PDBC']);
     const list = data.assets.filter(a => includeAdvanced || basicSet.has(a.key));
+    const startYr = Number(opts.startYr || 2000);
+    const endYr = Number(opts.endYr || 2026);
+    const excludeYears = opts.excludeYears instanceof Set ? opts.excludeYears : new Set(opts.excludeYears || []);
+    const showGhost = opts.showGhost !== false && (startYr !== 2000 || endYr !== 2026 || excludeYears.size > 0);
 
-    // 從 2000–2026 計算真實 CAGR 與年化波動度（週頻）
     const stats = list.map(a => {
-      const s = data.series[a.key];
-      const yrs = (Date.parse(data.dates[data.dates.length - 1]) - Date.parse(data.dates[0])) / (86400000 * 365.2425);
-      const cagr = (Math.pow(s[s.length - 1] / s[0], 1 / yrs) - 1) * 100;
-      const rets = [];
-      for (let i = 5; i < s.length; i += 5) rets.push(s[i] / s[i - 5] - 1);
-      const mean = rets.reduce((x, y) => x + y, 0) / rets.length;
-      const vari = rets.reduce((x, y) => x + (y - mean) ** 2, 0) / Math.max(1, rets.length - 1);
-      const vol = Math.sqrt(vari * (252 / 5)) * 100;
-      return { ...a, cagr, vol, isAdv: !basicSet.has(a.key) };
+      const cur = calcAssetWindowStats(data, a.key, startYr, endYr, excludeYears);
+      const base = calcAssetWindowStats(data, a.key, 2000, 2026, new Set());
+      return {
+        ...a,
+        cagr: cur.cagr,
+        vol: cur.vol,
+        dayCount: cur.dayCount,
+        baseCagr: base.cagr,
+        baseVol: base.vol,
+        diffCagr: cur.cagr - base.cagr,
+        diffVol: cur.vol - base.vol,
+        isAdv: !basicSet.has(a.key)
+      };
     });
 
-    const padL = 62, padR = 44, padT = 26, padB = 42;
+    const allVols = stats.flatMap(x => showGhost ? [x.vol, x.baseVol] : [x.vol]);
+    const allCagrs = stats.flatMap(x => showGhost ? [x.cagr, x.baseCagr] : [x.cagr]);
+    const padL = 62, padR = 56, padT = 30, padB = 44;
     const pw = W - padL - padR;
     const ph = H - padT - padB;
-    const maxVol = Math.max(26, ...stats.map(x => x.vol)) * 1.15;
-    const maxCagr = Math.max(12, ...stats.map(x => x.cagr)) * 1.22;
+    const maxVol = Math.max(24, ...allVols) * 1.15;
+    const minCagrRaw = Math.min(0, ...allCagrs);
+    const minCagr = minCagrRaw < 0 ? Math.floor(minCagrRaw - 1.5) : 0;
+    const maxCagr = Math.max(12, ...allCagrs) * 1.18;
+    const cagrSpan = Math.max(1, maxCagr - minCagr);
     const xOf = (v) => padL + (v / maxVol) * pw;
-    const yOf = (c) => padT + ph - (c / maxCagr) * ph;
+    const yOf = (c) => padT + ph - ((c - minCagr) / cagrSpan) * ph;
 
     ctx.strokeStyle = '#e2e8f0';
+    ctx.lineWidth = 1;
     ctx.fillStyle = '#475569';
     ctx.font = `11px ${FONT}`;
     for (let k = 0; k <= 4; k++) {
@@ -3539,27 +3682,76 @@ window.COURSE102_DATA = {"generatedAt":"2026-12-19","dates":["1999-12-31","2000-
       ctx.beginPath(); ctx.moveTo(xOf(xv), padT); ctx.lineTo(xOf(xv), padT + ph); ctx.stroke();
       ctx.textAlign = 'center';
       ctx.fillText(`${xv.toFixed(0)}%`, xOf(xv), padT + ph + 18);
-      const yv = (maxCagr * k) / 4;
+      const yv = minCagr + (cagrSpan * k) / 4;
       ctx.beginPath(); ctx.moveTo(padL, yOf(yv)); ctx.lineTo(padL + pw, yOf(yv)); ctx.stroke();
       ctx.textAlign = 'right';
       ctx.fillText(`${yv.toFixed(1)}%`, padL - 8, yOf(yv) + 4);
     }
+
+    // 0% 水平參考線（當包含負報酬年份時特別醒目）
+    if (minCagr < 0) {
+      ctx.save();
+      ctx.strokeStyle = '#64748b';
+      ctx.setLineDash([5, 4]);
+      ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.moveTo(padL, yOf(0)); ctx.lineTo(padL + pw, yOf(0)); ctx.stroke();
+      ctx.restore();
+    }
+
     ctx.textAlign = 'center';
     ctx.font = `bold 11.5px ${FONT}`;
     ctx.fillStyle = '#334155';
-    ctx.fillText('年化波動度（越靠左越穩，越靠上賺越快）', padL + pw / 2, H - 6);
+    ctx.fillText('年化波動度（越靠左越穩，越靠上賺越快）', padL + pw / 2, H - 8);
 
-    const labelOffsets = {
-      GLD: { align: 'center', dx: 0, dy: -14 },
-      TW0050_USD: { align: 'center', dx: 0, dy: 21 },
-      SPY: { align: 'left', dx: 13, dy: 4 },
-      PDBC: { align: 'center', dx: 0, dy: 21 },
-      IEF: { align: 'left', dx: 13, dy: 4 },
-      TBILL: { align: 'left', dx: 13, dy: 4 },
-      QQQ: { align: 'center', dx: 0, dy: -15 },
-      SPMO: { align: 'right', dx: -14, dy: -6 },
-      SPLV: { align: 'right', dx: -13, dy: 4 }
-    };
+    // 若啟用殘影對比：先畫 2000–2026 基準淡點與偏移箭頭
+    if (showGhost) {
+      for (const st of stats) {
+        const bx = xOf(st.baseVol), by = yOf(st.baseCagr);
+        const xp = xOf(st.vol), yp = yOf(st.cagr);
+        ctx.save();
+        ctx.strokeStyle = st.color;
+        ctx.globalAlpha = 0.5;
+        ctx.setLineDash([4, 3]);
+        ctx.lineWidth = 1.8;
+        ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(xp, yp); ctx.stroke();
+        ctx.setLineDash([]);
+        // 基準空心淡圓點
+        ctx.beginPath();
+        ctx.arc(bx, by, st.isAdv ? 7 : 6, 0, Math.PI * 2);
+        ctx.fillStyle = '#ffffff';
+        ctx.globalAlpha = 0.85;
+        ctx.fill();
+        ctx.strokeStyle = st.color;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        // 小箭頭方向指示
+        const ang = Math.atan2(yp - by, xp - bx);
+        const dist = Math.hypot(xp - bx, yp - by);
+        if (dist > 18) {
+          const ax = xp - Math.cos(ang) * 12;
+          const ay = yp - Math.sin(ang) * 12;
+          ctx.fillStyle = st.color;
+          ctx.globalAlpha = 0.78;
+          ctx.beginPath();
+          ctx.moveTo(ax, ay);
+          ctx.lineTo(ax - Math.cos(ang - 0.55) * 6, ay - Math.sin(ang - 0.55) * 6);
+          ctx.lineTo(ax - Math.cos(ang + 0.55) * 6, ay - Math.sin(ang + 0.55) * 6);
+          ctx.closePath();
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+      // 圖例說明小標
+      ctx.save();
+      ctx.textAlign = 'right';
+      ctx.font = `11px ${FONT}`;
+      ctx.fillStyle = '#475569';
+      ctx.fillText('○ 空心淡點＝2000–2026 全期基準　● 實心點＝目前篩選區間', padL + pw, 16);
+      ctx.restore();
+    }
+
+    // 繪製目前實心氣泡與智慧防重疊標籤
+    const placedBoxes = [];
     for (const st of stats) {
       const xp = xOf(st.vol), yp = yOf(st.cagr);
       ctx.save();
@@ -3567,17 +3759,46 @@ window.COURSE102_DATA = {"generatedAt":"2026-12-19","dates":["1999-12-31","2000-
       ctx.arc(xp, yp, st.isAdv ? 11 : 9, 0, Math.PI * 2);
       ctx.fillStyle = st.color;
       ctx.fill();
-      ctx.lineWidth = st.isAdv ? 3 : 1.5;
+      ctx.lineWidth = st.isAdv ? 3 : 1.8;
       ctx.strokeStyle = st.isAdv ? '#0f172a' : '#ffffff';
       ctx.stroke();
-      ctx.fillStyle = '#0f172a';
+
       ctx.font = `bold 11px ${FONT}`;
-      const offCfg = labelOffsets[st.key] || { align: xp > padL + pw * 0.72 ? 'right' : 'left', dx: xp > padL + pw * 0.72 ? -14 : 14, dy: 4 };
-      ctx.textAlign = offCfg.align;
       const tag = st.isAdv ? `★${st.name.split(' ')[0]}` : st.name.split(' ')[0];
-      ctx.fillText(`${tag} (${st.cagr.toFixed(1)}%)`, xp + offCfg.dx, yp + offCfg.dy);
+      const text = showGhost
+        ? `${tag} ${st.cagr.toFixed(1)}% (${st.diffCagr >= 0 ? '+' : ''}${st.diffCagr.toFixed(1)})`
+        : `${tag} (${st.cagr.toFixed(1)}%)`;
+      const tw = ctx.measureText(text).width;
+      const th = 14;
+      const candidates = [
+        { tx: xp, ty: yp - 14, align: 'center' },
+        { tx: xp, ty: yp + 22, align: 'center' },
+        { tx: xp + 13, ty: yp + 4, align: 'left' },
+        { tx: xp - 13, ty: yp + 4, align: 'right' },
+        { tx: xp + 13, ty: yp - 12, align: 'left' },
+        { tx: xp - 13, ty: yp - 12, align: 'right' }
+      ];
+      let chosen = candidates[0];
+      for (const c of candidates) {
+        const left = c.align === 'center' ? c.tx - tw / 2 : (c.align === 'right' ? c.tx - tw : c.tx);
+        const top = c.ty - th + 3;
+        if (left < padL - 2 || left + tw > W - 4 || top < padT - 12 || top + th > H - 22) continue;
+        const hit = placedBoxes.some(b => !(left + tw + 3 < b.l || left > b.r + 3 || top + th + 2 < b.t || top > b.b + 2));
+        if (!hit) { chosen = c; break; }
+      }
+      const cl = chosen.align === 'center' ? chosen.tx - tw / 2 : (chosen.align === 'right' ? chosen.tx - tw : chosen.tx);
+      placedBoxes.push({ l: cl, r: cl + tw, t: chosen.ty - th + 3, b: chosen.ty + 3 });
+
+      ctx.textAlign = chosen.align;
+      ctx.fillStyle = '#ffffff';
+      ctx.globalAlpha = 0.86;
+      ctx.fillRect(cl - 2, chosen.ty - 10, tw + 4, 14);
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = '#0f172a';
+      ctx.fillText(text, chosen.tx, chosen.ty);
       ctx.restore();
     }
+    return stats;
   }
 
   // =========================================================
@@ -3893,7 +4114,11 @@ window.COURSE102_DATA = {"generatedAt":"2026-12-19","dates":["1999-12-31","2000-
     raceMetric: 'score',
     histYear: 2022,
     historyCutoff: 'teacher', // 'teacher' (12/11) | 'nov30' (11/30)
-    historyMetric: 'both' // 'both' | 'ret' | 'mdd'
+    historyMetric: 'both', // 'both' | 'ret' | 'mdd'
+    schoolStartYr: 2000,
+    schoolEndYr: 2026,
+    schoolExcludeYears: new Set(),
+    schoolShowGhost: true
   };
 
   let scatterHitBoxes = [];
@@ -4992,8 +5217,8 @@ window.COURSE102_DATA = {"generatedAt":"2026-12-19","dates":["1999-12-31","2000-
     // 圖 4：27 年百萬成長曲線
     CHARTS.drawAsset27YrGrowthChart($('asset27YrCanvas'), DATA, state.advancedMode);
 
-    // 圖 5：資產學派風險報酬氣泡圖
-    CHARTS.drawAssetSchoolScatter($('assetSchoolCanvas'), DATA, state.advancedMode);
+    // 圖 5：動態年度區間 × 資產學派風險報酬氣泡圖
+    renderAssetSchoolPanel();
 
     // 摺疊保留區：學派卡片、全組別數字表、27 年原始表
     const basicSet = new Set(ENG.BASIC_ASSET_KEYS);
@@ -5504,6 +5729,73 @@ window.COURSE102_DATA = {"generatedAt":"2026-12-19","dates":["1999-12-31","2000-
     }
   }
 
+  function renderAssetSchoolPanel() {
+    const startYr = state.schoolStartYr;
+    const endYr = state.schoolEndYr;
+    const excl = state.schoolExcludeYears;
+    const exclSorted = [...excl].sort((a, b) => a - b);
+    const exclTxt = exclSorted.length ? `（排除 ${exclSorted.join('、')}）` : '';
+
+    $('lblSchoolStart').textContent = String(startYr);
+    $('lblSchoolEnd').textContent = String(endYr);
+    $('rngSchoolStart').value = String(startYr);
+    $('rngSchoolEnd').value = String(endYr);
+    $('chkSchoolGhost').checked = Boolean(state.schoolShowGhost);
+    $('assetSchoolTitle').textContent = `🎯 資產學派風險報酬氣泡圖（${startYr}–${endYr}${exclTxt}）`;
+
+    for (const btn of document.querySelectorAll('[data-school-excl]')) {
+      btn.setAttribute('aria-pressed', String(excl.has(Number(btn.dataset.schoolExcl))));
+    }
+    const isPreset = (p) => {
+      if (p === 'full') return startYr === 2000 && endYr === 2026 && excl.size === 0;
+      if (p === 'no_2426') return startYr === 2000 && endYr === 2023 && excl.size === 0;
+      if (p === 'no_2025_end') return startYr === 2000 && endYr === 2024 && excl.size === 0;
+      if (p === 'skip_2025') return startYr === 2000 && endYr === 2026 && excl.size === 1 && excl.has(2025);
+      if (p === 'post_gfc') return startYr === 2010 && endYr === 2023 && excl.size === 0;
+      return false;
+    };
+    for (const btn of document.querySelectorAll('[data-school-preset]')) {
+      btn.setAttribute('aria-pressed', String(isPreset(btn.dataset.schoolPreset)));
+    }
+
+    const stats = CHARTS.drawAssetSchoolScatter($('assetSchoolCanvas'), DATA, state.advancedMode, {
+      startYr,
+      endYr,
+      excludeYears: excl,
+      showGhost: state.schoolShowGhost
+    }) || [];
+
+    const panel = $('schoolDeltaPanel');
+    if (!panel) return;
+    const isBaseline = startYr === 2000 && endYr === 2026 && excl.size === 0;
+    const sorted = [...stats].sort((a, b) => isBaseline ? (b.cagr - a.cagr) : (a.diffCagr - b.diffCagr));
+    const headTxt = isBaseline
+      ? `<div style="font-weight:800;color:#0f172a;">📊 2000–2026 基準年化排行</div><div style="font-size:0.74rem;color:#64748b;margin-block-end:0.2rem;">點上方「扣 0050 近3年」或「排除 2025 一年」，立刻看哪些資產跌下神壇！</div>`
+      : `<div style="font-weight:800;color:#0f172a;">📉 與全 27 年基準相比變化</div><div style="font-size:0.74rem;color:#64748b;margin-block-end:0.2rem;">依年化差額由掉最多排到升最多（共 ${stats[0]?.dayCount || 0} 交易日）</div>`;
+
+    panel.innerHTML = headTxt + sorted.map(st => {
+      const shortNm = st.name.split(' ')[0];
+      const deltaBadge = isBaseline
+        ? `<span style="font-size:0.73rem;color:#475569;">波動 ${st.vol.toFixed(1)}%</span>`
+        : `<span class="${st.diffCagr >= 0 ? 'pos' : 'neg'}" style="font-size:0.74rem;font-weight:800;">${st.diffCagr >= 0 ? '+' : ''}${st.diffCagr.toFixed(2)} pp</span>`;
+      const subTxt = isBaseline
+        ? ''
+        : `<div style="font-size:0.7rem;color:#64748b;">原 ${st.baseCagr.toFixed(1)}% → 現 ${st.cagr.toFixed(1)}%｜波動 ${st.vol.toFixed(1)}%</div>`;
+      return `<div class="delta-row">
+        <div style="min-inline-size:0;">
+          <div style="font-weight:800;color:#0f172a;">
+            <span style="display:inline-block;inline-size:8px;block-size:8px;border-radius:50%;background:${st.color};margin-inline-end:4px;"></span>${st.isAdv ? '★' : ''}${shortNm}
+          </div>
+          ${subTxt}
+        </div>
+        <div style="text-align:end;white-space:nowrap;">
+          <div style="font-weight:800;color:${st.cagr >= 0 ? '#0f172a' : '#b91c1c'};">${st.cagr.toFixed(2)}%</div>
+          ${deltaBadge}
+        </div>
+      </div>`;
+    }).join('');
+  }
+
   function initControls() {
     for (const btn of document.querySelectorAll('.nav-btn[data-view]')) {
       btn.onclick = () => switchView(btn.dataset.view);
@@ -5787,6 +6079,55 @@ window.COURSE102_DATA = {"generatedAt":"2026-12-19","dates":["1999-12-31","2000-
         state.historyMetric = btn.dataset.histMetric;
         for (const b of document.querySelectorAll('[data-hist-metric]')) b.setAttribute('aria-pressed', String(b === btn));
         renderHistory();
+      };
+    }
+
+    // 圖 5：氣泡圖年份區間與排除特定年控制
+    $('rngSchoolStart').oninput = (e) => {
+      const v = Number(e.target.value);
+      state.schoolStartYr = v;
+      if (state.schoolEndYr < v) state.schoolEndYr = v;
+      renderAssetSchoolPanel();
+    };
+    $('rngSchoolEnd').oninput = (e) => {
+      const v = Number(e.target.value);
+      state.schoolEndYr = v;
+      if (state.schoolStartYr > v) state.schoolStartYr = v;
+      renderAssetSchoolPanel();
+    };
+    $('chkSchoolGhost').onchange = (e) => {
+      state.schoolShowGhost = e.target.checked;
+      renderAssetSchoolPanel();
+    };
+    for (const btn of document.querySelectorAll('[data-school-excl]')) {
+      btn.onclick = () => {
+        const y = Number(btn.dataset.schoolExcl);
+        if (state.schoolExcludeYears.has(y)) state.schoolExcludeYears.delete(y);
+        else {
+          // 防止把區間內所有年份都排除
+          const remainCount = [];
+          for (let k = state.schoolStartYr; k <= state.schoolEndYr; k++) {
+            if (k !== y && !state.schoolExcludeYears.has(k)) remainCount.push(k);
+          }
+          if (remainCount.length > 0) state.schoolExcludeYears.add(y);
+        }
+        renderAssetSchoolPanel();
+      };
+    }
+    $('btnSchoolClearExcl').onclick = () => {
+      state.schoolExcludeYears.clear();
+      renderAssetSchoolPanel();
+    };
+    for (const btn of document.querySelectorAll('[data-school-preset]')) {
+      btn.onclick = () => {
+        const p = btn.dataset.schoolPreset;
+        state.schoolExcludeYears.clear();
+        if (p === 'full') { state.schoolStartYr = 2000; state.schoolEndYr = 2026; }
+        else if (p === 'no_2426') { state.schoolStartYr = 2000; state.schoolEndYr = 2023; }
+        else if (p === 'no_2025_end') { state.schoolStartYr = 2000; state.schoolEndYr = 2024; }
+        else if (p === 'skip_2025') { state.schoolStartYr = 2000; state.schoolEndYr = 2026; state.schoolExcludeYears.add(2025); }
+        else if (p === 'post_gfc') { state.schoolStartYr = 2010; state.schoolEndYr = 2023; }
+        renderAssetSchoolPanel();
       };
     }
 

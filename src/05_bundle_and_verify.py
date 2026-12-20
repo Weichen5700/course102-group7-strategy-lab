@@ -22,7 +22,7 @@ def main():
     print(f"[PASS] All {len(referenced_ids)} static DOM IDs referenced in app.js exist in index.html!")
 
     # 2. Generate root index.html for GitHub Pages (referencing site/* with cache-busting version query)
-    ver = "20261220v13"
+    ver = "20261220v14"
     root_html = (
         html.replace('href="styles.css"', f'href="site/styles.css?v={ver}"')
         .replace('src="data.js"', f'src="site/data.js?v={ver}"')

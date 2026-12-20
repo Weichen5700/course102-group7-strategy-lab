@@ -570,30 +570,64 @@
         </div>
       </div>
 
-      <!-- 圖 4 & 5：27 年百萬成長曲線 ＋ 學派風險報酬氣泡圖 -->
-      <div class="branch3-grid">
-        <div class="card" style="margin-block-end:0;">
-          <div class="card-header">
-            <div>
-              <h2 class="card-title">📈 100 萬美金放 27 年（2000–2026）單一資產成長曲線</h2>
-              <div style="font-size:0.79rem;color:#64748b;">依上方「基本版 / 進階版」自動顯示老師 6 標的或加入 QQQ/SPMO/SPLV</div>
-            </div>
+      <!-- 圖 4：27 年百萬成長曲線 -->
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">📈 100 萬美金放 27 年（2000–2026）單一資產成長曲線</h2>
+            <div style="font-size:0.79rem;color:#64748b;">依上方「基本版 / 進階版」自動顯示老師 6 標的或加入 QQQ/SPMO/SPLV</div>
           </div>
-          <div class="canvas-box medium">
-            <canvas id="asset27YrCanvas" aria-label="27年單一資產成長曲線圖"></canvas>
+        </div>
+        <div class="canvas-box medium">
+          <canvas id="asset27YrCanvas" aria-label="27年單一資產成長曲線圖"></canvas>
+        </div>
+      </div>
+
+      <!-- 圖 5：動態年度區間 × 資產學派風險報酬氣泡圖（可拉年份 / 排除特定狂飆年！） -->
+      <div class="card" id="assetSchoolCard">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title" id="assetSchoolTitle">🎯 資產學派風險報酬氣泡圖（2000–2026）</h2>
+            <div style="font-size:0.79rem;color:#64748b;">拉動起訖年份或排除極端年份（如 2025 黃金狂飆、2024–2026 台積電 AI 行情），立刻看出誰靠少數幾年拉高年化！</div>
+          </div>
+          <label class="staged-check" for="chkSchoolGhost" style="color:#1e3a8a;">
+            <input type="checkbox" id="chkSchoolGhost" checked>
+            <span>顯示 2000–2026 基準殘影與偏移箭頭</span>
+          </label>
+        </div>
+
+        <div class="school-filter-bar">
+          <div class="school-range-group">
+            <label for="rngSchoolStart"><strong>起：</strong><span id="lblSchoolStart">2000</span></label>
+            <input type="range" id="rngSchoolStart" min="2000" max="2026" step="1" value="2000" aria-label="氣泡圖起始年份">
+            <label for="rngSchoolEnd"><strong>迄：</strong><span id="lblSchoolEnd">2026</span></label>
+            <input type="range" id="rngSchoolEnd" min="2000" max="2026" step="1" value="2026" aria-label="氣泡圖結束年份">
+          </div>
+          <div class="chip-row" style="margin:0;">
+            <button type="button" class="chip" data-school-preset="full" aria-pressed="true">全 27 年 (2000–2026)</button>
+            <button type="button" class="chip" data-school-preset="no_2426">扣 0050 近3年 (2000–2023)</button>
+            <button type="button" class="chip" data-school-preset="no_2025_end">2025 之前 (2000–2024)</button>
+            <button type="button" class="chip" data-school-preset="skip_2025">排除 2025 一年</button>
+            <button type="button" class="chip" data-school-preset="post_gfc">海嘯後・AI 前 (2010–2023)</button>
+          </div>
+          <div style="display:flex;flex-wrap:wrap;align-items:center;gap:0.35rem;font-size:0.78rem;color:#475569;">
+            <strong>排除指定年（可複選）：</strong>
+            <button type="button" class="chip chip-sm" data-school-excl="2000" aria-pressed="false">2000 泡沫</button>
+            <button type="button" class="chip chip-sm" data-school-excl="2008" aria-pressed="false">2008 海嘯</button>
+            <button type="button" class="chip chip-sm" data-school-excl="2020" aria-pressed="false">2020 疫情</button>
+            <button type="button" class="chip chip-sm" data-school-excl="2022" aria-pressed="false">2022 雙殺</button>
+            <button type="button" class="chip chip-sm" data-school-excl="2024" aria-pressed="false">2024 AI</button>
+            <button type="button" class="chip chip-sm" data-school-excl="2025" aria-pressed="false">2025 黃金+64%</button>
+            <button type="button" class="chip chip-sm" data-school-excl="2026" aria-pressed="false">2026</button>
+            <button type="button" class="btn" id="btnSchoolClearExcl" style="padding:0.14rem 0.45rem;font-size:0.72rem;">清除排除</button>
           </div>
         </div>
 
-        <div class="card" style="margin-block-end:0;">
-          <div class="card-header">
-            <div>
-              <h2 class="card-title">🎯 資產學派風險報酬氣泡圖（2000–2026）</h2>
-              <div style="font-size:0.79rem;color:#64748b;">越靠左上角代表波動越低且年化報酬越高；★為進階學派標的</div>
-            </div>
-          </div>
-          <div class="canvas-box medium">
+        <div class="school-split-layout">
+          <div class="canvas-box" style="block-size:370px;">
             <canvas id="assetSchoolCanvas" aria-label="資產學派風險報酬氣泡圖"></canvas>
           </div>
+          <aside class="school-delta-panel" id="schoolDeltaPanel" aria-live="polite"></aside>
         </div>
       </div>
 
