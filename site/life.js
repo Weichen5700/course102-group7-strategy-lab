@@ -17,6 +17,7 @@
     overheatBrake: true,      // SPY 當年漲 >= 20% 時新錢先留短債現金
     skipFastRebound: true,    // 快速反彈 >= +15% 時觀望不動
     splvSupport: true,        // SPLV 當年未跌滿 20% 時支援 10%
+    seniorSafeSpy: true,      // 退休守成版抄底只買穩健美股 SPY（避開科技泡沫）
     chartMode: 'nav',         // 'nav' | 'dd'
     hiddenIds: new Set(),
     selectedId: 'life_young_dyn',
@@ -90,25 +91,27 @@
       },
       {
         id: 'life_senior_shy',
-        shortName: '年老40%(SHY 1-3年)',
-        name: `年老守成版（股60/SHY 1-3年債${oBond}/金${g} · 動態）`,
+        shortName: '退休40%(SHY 1-3年)',
+        name: `退休守成版（股60/SHY 1-3年短債${oBond}/黃金${g} · 動態）`,
         color: '#059669',
         dashed: false,
         kind: 'dynamic',
+        isSenior: true,
         bondKey: 'SHY',
         weights: { SPY: 30, TW0050_USD: 30, QQQ: 0, SPLV: 0, GLD: g, TBILL: 0, SHY: oBond },
-        summary: `防禦拉高至 40%（SHY 1-3 年公債 ${oBond}%＋黃金 ${g}%）；股災時先動短債再動黃金分批抄底`
+        summary: `防禦拉高至 40%（SHY 1-3 年公債 ${oBond}%＋黃金 ${g}%）；股災時先動短債再動黃金分批抄底${state.seniorSafeSpy ? '（穩健只買 SPY）' : ''}`
       },
       {
         id: 'life_senior_bil',
-        shortName: '年老40%(BIL 1-3月)',
-        name: `年老守成版（股60/BIL 1-3月債${oBond}/金${g} · 動態）`,
+        shortName: '退休40%(BIL 1-3月)',
+        name: `退休守成版（股60/BIL 1-3月短債${oBond}/黃金${g} · 動態）`,
         color: '#0891b2',
         dashed: true,
         kind: 'dynamic',
+        isSenior: true,
         bondKey: 'TBILL',
         weights: { SPY: 30, TW0050_USD: 30, QQQ: 0, SPLV: 0, GLD: g, TBILL: oBond, SHY: 0 },
-        summary: `防禦拉高至 40%（1-3 月短債 ${oBond}%＋黃金 ${g}%）；比較升息年 1-3 月國庫券 vs 1-3 年公債差異`
+        summary: `防禦拉高至 40%（1-3 月國庫券 ${oBond}%＋黃金 ${g}%）；比較升息年 1-3 月短債 vs 1-3 年短債差異`
       },
       {
         id: 'life_bench_spy',
@@ -187,8 +190,9 @@
       return t;
     };
     const buyIntoTarget = (amt) => {
-      if (state.buyTarget === 'QQQ') { h[kIdx.QQQ] += amt; extraTargetBuy[kIdx.QQQ] += amt; return 'QQQ'; }
-      if (state.buyTarget === 'SPY') { h[kIdx.SPY] += amt; extraTargetBuy[kIdx.SPY] += amt; return 'SPY'; }
+      const effTarget = (plan.isSenior && state.seniorSafeSpy) ? 'SPY' : state.buyTarget;
+      if (effTarget === 'QQQ') { h[kIdx.QQQ] += amt; extraTargetBuy[kIdx.QQQ] += amt; return 'QQQ'; }
+      if (effTarget === 'SPY') { h[kIdx.SPY] += amt; extraTargetBuy[kIdx.SPY] += amt; return 'SPY'; }
       h[kIdx.QQQ] += amt * 0.5;
       h[kIdx.SPY] += amt * 0.5;
       extraTargetBuy[kIdx.QQQ] += amt * 0.5;
@@ -675,6 +679,7 @@
     $('chkLifeOverheat').checked = state.overheatBrake;
     $('chkLifeSkipReb').checked = state.skipFastRebound;
     $('chkLifeSplv').checked = state.splvSupport;
+    if ($('chkLifeSeniorSafe')) $('chkLifeSeniorSafe').checked = state.seniorSafeSpy;
 
     const rY = state.results.find(r => r.planId === 'life_young_dyn');
     const rS = state.results.find(r => r.planId === 'life_senior_shy');
@@ -683,10 +688,10 @@
     const rTw = state.results.find(r => r.planId === 'life_bench_0050');
 
     $('lifeKpiGrid').innerHTML = [
-      { cls: 'kpi-profit', lbl: '年輕衝刺（黃金 ' + state.goldPct + '%＋高低波）', val: fmtUsd(rY.finalUsd), sub: `XIRR ${rY.xirrPct}% · 真實 MDD ${rY.mddPct}% · 煞車 ${rY.cashHoldMonths}月` },
-      { cls: 'kpi-cagr', lbl: '年老守成（40% 防禦 · SHY 1-3年債）', val: fmtUsd(rS.finalUsd), sub: `XIRR ${rS.xirrPct}% · 真實 MDD ${rS.mddPct}% · 攻勢 ${rS.attackCount}次` },
-      { cls: '', lbl: '年老守成（40% 防禦 · BIL 1-3月債）', val: fmtUsd(rB.finalUsd), sub: `XIRR ${rB.xirrPct}% · 真實 MDD ${rB.mddPct}% · 攻勢 ${rB.attackCount}次` },
-      { cls: 'kpi-score', lbl: '基準對照（純 SPY vs 純 0050）', val: `SPY ${fmtWan(rSpy.finalUsd)}`, sub: `0050 ${fmtWan(rTw.finalUsd)}（總投入 ${fmtWan(rY.totalInvested)}）` }
+      { cls: 'kpi-profit', lbl: '🚀 年輕衝刺（黃金 ' + state.goldPct + '%＋科技與低波）', val: fmtUsd(rY.finalUsd), sub: `真實年化 ${rY.xirrPct}% · 最慘跌 ${rY.mddPct}% · 過熱停扣 ${rY.cashHoldMonths}月` },
+      { cls: 'kpi-cagr', lbl: '🛡️ 退休守成（40% 防禦 · SHY 1-3年短債）', val: fmtUsd(rS.finalUsd), sub: `真實年化 ${rS.xirrPct}% · 最慘跌 ${rS.mddPct}% · 抄底 ${rS.attackCount}次` },
+      { cls: '', lbl: '💵 退休守成（40% 防禦 · BIL 1-3月短債）', val: fmtUsd(rB.finalUsd), sub: `真實年化 ${rB.xirrPct}% · 最慘跌 ${rB.mddPct}% · 抄底 ${rB.attackCount}次` },
+      { cls: 'kpi-score', lbl: '📏 基準對照（全買美股 vs 全買台股）', val: `美股 ${fmtWan(rSpy.finalUsd)}`, sub: `台股0050 ${fmtWan(rTw.finalUsd)}（總投入本金 ${fmtWan(rY.totalInvested)}）` }
     ].map(c => `<div class="kpi-card ${c.cls}"><div class="kpi-label">${c.lbl}</div><div class="kpi-value" style="font-size:1.32rem;">${c.val}</div><div class="kpi-sub">${c.sub}</div></div>`).join('');
 
     // 圖例膠囊
@@ -775,6 +780,7 @@
     $('chkLifeOverheat').onchange = (e) => { state.overheatBrake = e.target.checked; render(); };
     $('chkLifeSkipReb').onchange = (e) => { state.skipFastRebound = e.target.checked; render(); };
     $('chkLifeSplv').onchange = (e) => { state.splvSupport = e.target.checked; render(); };
+    if ($('chkLifeSeniorSafe')) $('chkLifeSeniorSafe').onchange = (e) => { state.seniorSafeSpy = e.target.checked; render(); };
 
     const canvas = $('lifeCanvas');
     if (canvas) {

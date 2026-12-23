@@ -1,4 +1,4 @@
-// 102 課程全組別 PK 戰情室 & 數據化 PPT 簡報系統 — 主應用邏輯
+// 102 課程全組別 PK 戰情室 & 資料化 PPT 簡報系統 — 主應用邏輯
 (function () {
   'use strict';
 
@@ -7,16 +7,32 @@
   const CHARTS = window.Course102Charts;
 
   const ASSET_LABELS = {
-    SPY: { short: 'SPY 美股大盤', tag: '課堂 · 市值核心' },
-    TW0050_USD: { short: '0050 台灣50', tag: '課堂 · 台股龍頭' },
-    TBILL: { short: '1-3月 T-Bill', tag: '課堂 · 短債現金' },
-    IEF: { short: 'IEF 7-10年債', tag: '課堂 · 中長債' },
-    GLD: { short: 'GLD 實體黃金', tag: '課堂 · 實質避險' },
-    PDBC: { short: 'PDBC 大宗商品', tag: '課堂 · 抗通膨' },
-    QQQ: { short: 'QQQ 美國高科技', tag: '進階 · 高科技成長' },
-    SPMO: { short: 'SPMO 動能', tag: '進階 · 標普動能' },
-    SPLV: { short: 'SPLV 大盤低波動', tag: '進階 · 美國低波' }
+    SPY: { short: '🇺🇸 美股大盤 (SPY)', mini: '美股SPY', tag: '全球龍頭 · 核心成長', color: '#2563eb', isDef: false },
+    TW0050_USD: { short: '🇹🇼 台灣50 (0050)', mini: '台灣0050', tag: '台積電領軍 · 高成長', color: '#dc2626', isDef: false },
+    TBILL: { short: '💵 超短期美債 (T-Bill)', mini: '短債現金', tag: '幾乎不跌 · 當現金領息', color: '#0284c7', isDef: true },
+    IEF: { short: '🏛️ 中長期美債 (IEF)', mini: '中長債', tag: '傳統避險 · 升息年會跌', color: '#64748b', isDef: true },
+    GLD: { short: '🪙 實體黃金 (GLD)', mini: '黃金', tag: '抗通膨與亂世保值', color: '#d97706', isDef: true },
+    PDBC: { short: '🛢️ 大宗商品 (PDBC)', mini: '大宗商品', tag: '油金原物料 · 抗高通膨', color: '#65a30d', isDef: true },
+    QQQ: { short: '💻 美國科技股 (QQQ)', mini: '科技QQQ', tag: '爆發力強 · 大跌波動大', color: '#7c3aed', isDef: false },
+    SPMO: { short: '🚀 強勢動能股 (SPMO)', mini: '動能SPMO', tag: '挑近期最強勢美股', color: '#9333ea', isDef: false },
+    SPLV: { short: '🛡️ 低波動美股 (SPLV)', mini: '低波SPLV', tag: '民生必需 · 慢熊較抗跌', color: '#0d9488', isDef: false }
   };
+
+  const SCENARIO_FRIENDLY = {
+    g7_main: { tag: '🏆 第七組主場', label: '2020–2026（近 7 年）' },
+    g12_2015_2023: { tag: '第 1·2 組題目', label: '2015–2023（結束在低檔）' },
+    g34_2018_2023: { tag: '第 3·4 組題目', label: '2018–2023（5 年 3 次股災）' },
+    g89_2015_2026: { tag: '第 8·9 組題目', label: '2015–2026（近 12 年長跑）' },
+    full_2000_2026: { tag: '📚 27 年終極大考', label: '2000–2026（含兩次大崩盤）' }
+  };
+
+  function getScoreGrade(score, mddPct) {
+    if (score >= 80) return { grade: 'S 級', pillCls: 'score-high', comment: '🌟 頂尖王牌 · 能賺又抗跌' };
+    if (score >= 70) return { grade: 'A 級', pillCls: 'score-high', comment: '👍 非常推薦 · 報酬風險兼顧' };
+    if (score >= 58) return { grade: 'B 級', pillCls: 'score-mid', comment: '👌 穩健合格 · 可依個性微調' };
+    if (Math.abs(mddPct) >= 35) return { grade: 'C 級', pillCls: 'score-low', comment: '⚠️ 震盪劇烈 · 心臟要夠大' };
+    return { grade: 'C 級', pillCls: 'score-low', comment: '🐢 偏保守或未觸發加碼' };
+  }
 
   const state = {
     view: 'lab', // 'lab' | 'ppt' | 'history'
@@ -56,7 +72,9 @@
         splvMinGapPct: 0
       }
     },
-    selectedPlanId: 'p_live_custom',
+    selectedPlanId: 'p_gold_king',
+    customDirty: false,
+    showMoreLines: false,
     stratMddMode: 'mdd', // 'mdd' | 'both'
     results: [],
     // PPT 狀態
@@ -110,12 +128,14 @@
   }
 
   function applyCompactLegendPreset() {
-    // 精簡顯示關鍵對照線（含黃金王牌一次打完 vs 分批 10 份制），避免畫面線太多看不清楚！
+    // 預設只畫 4～5 條性格截然不同、不會重疊的代表曲線，畫面一眼清爽！
     state.hiddenPlanIds.clear();
-    const keep = new Set(['p_live_custom', 'p_spy100', 'p_0050_100', 'p_gold_king', 'p_gold_staged10']);
+    const keep = new Set(['p_spy100', 'p_55_tbill', 'p_gold_king', 'p_cash_dca_smart']);
+    if (state.customDirty || state.selectedPlanId === 'p_live_custom') {
+      keep.add('p_live_custom');
+    }
     if (state.advancedMode) {
       keep.add('p_mom_qqq_attack');
-      keep.add('p_adv_tri_dragon');
       keep.add('p_adv_gold_splv_qqq');
     }
     keep.add(state.selectedPlanId);
@@ -207,12 +227,15 @@
   // =====================================================
   function renderScenarioBar() {
     const box = $('scenarioPills');
-    box.innerHTML = DATA.scenarios.map(sc => `
-      <button type="button" class="scenario-pill" data-sc="${sc.id}" aria-pressed="${sc.id === state.scenarioId}">
-        <small>${sc.badge}</small>
-        <strong>${sc.shortTitle}</strong>
-      </button>
-    `).join('');
+    box.innerHTML = DATA.scenarios.map(sc => {
+      const fr = SCENARIO_FRIENDLY[sc.id] || { tag: sc.badge, label: sc.shortTitle };
+      return `
+        <button type="button" class="scenario-pill" data-sc="${sc.id}" aria-pressed="${sc.id === state.scenarioId}">
+          <small>${fr.tag}</small>
+          <strong>${fr.label}</strong>
+        </button>
+      `;
+    }).join('');
     for (const btn of box.querySelectorAll('[data-sc]')) {
       btn.onclick = () => {
         state.scenarioId = btn.dataset.sc;
@@ -233,8 +256,8 @@
     const keys = getActiveAssetKeys();
     $('advancedPresetStrip').hidden = !state.advancedMode;
     $('lblAllocMode').textContent = state.advancedMode
-      ? '2. 資產比重（進階版 9 標的 · 含動能/科技/低波）'
-      : '2. 資產比重（基本版 · 老師 6 標的）';
+      ? '1. 資金怎麼分？（進階 9 標的）'
+      : '1. 資金怎麼分？（基本 6 標的）';
 
     const wBox = $('weightSliders');
     wBox.innerHTML = keys.map(k => {
@@ -256,10 +279,7 @@
     const onWeightEdit = (k, rawVal) => {
       const v = Math.max(0, Math.min(100, Math.round(Number(rawVal) || 0)));
       state.customPlan.weights[k] = v;
-      state.selectedPlanId = 'p_live_custom';
-      state.hiddenPlanIds.delete('p_live_custom');
-      recomputeAll(false);
-      renderLab();
+      activateCustomEdit();
     };
     for (const k of keys) {
       $(`rng_${k}`).oninput = (e) => onWeightEdit(k, e.target.value);
@@ -308,55 +328,158 @@
     }
   };
 
+  function activateCustomEdit() {
+    state.customDirty = true;
+    state.selectedPlanId = 'p_live_custom';
+    state.hiddenPlanIds.delete('p_live_custom');
+    recomputeAll(false);
+    renderLab();
+  }
+
+  function renderQuickPersonas() {
+    const grid = $('quickPersonaGrid');
+    if (!grid) return;
+    const cards = [
+      {
+        id: 'p_spy100',
+        tag: '🟦 基準及格線',
+        title: '躺平全買美股 (SPY)',
+        desc: '什麼都不管 100% 買美股大盤，看其他配法能不能贏它',
+        hero: false
+      },
+      {
+        id: 'p_55_tbill',
+        tag: '🛡️ 最怕跌首選',
+        title: '安穩股債各半 (50/50)',
+        desc: '一半美股＋一半短債現金，遇到大股災跌最少、睡得最安穩',
+        hero: false
+      },
+      {
+        id: 'p_gold_king',
+        tag: '👑 本組推薦王牌',
+        title: '黃金短債＋大跌抄底',
+        desc: '股60%＋短債20%＋黃金20%，大跌 28% 把防禦換去買便宜股票',
+        hero: true
+      },
+      {
+        id: 'p_cash_dca_smart',
+        tag: '💵 不敢單筆買',
+        title: '留 30% 現金分期買',
+        desc: '留 3 成短債領息、其餘分 36 期買，遇大跌 3.5 倍加速扣款',
+        hero: false
+      }
+    ];
+    if (state.advancedMode) {
+      cards.push({
+        id: 'p_mom_qqq_attack',
+        tag: '🚀 進階爆發王',
+        title: '強勢動能＋大跌買科技',
+        desc: '平時買強勢股 SPMO＋0050，大跌把防禦全換去買反彈最猛的 QQQ',
+        hero: true
+      });
+    }
+    if (state.customDirty) {
+      cards.push({
+        id: 'p_live_custom',
+        tag: '🎛️ 你的自訂配方',
+        title: '我的即時自訂戰術',
+        desc: '你剛剛在左欄手動調整出的專屬比例與抄底設定',
+        hero: false
+      });
+    }
+
+    grid.innerHTML = cards.map(c => {
+      const r = state.results.find(x => x.planId === c.id);
+      if (!r) return '';
+      const active = state.selectedPlanId === c.id;
+      return `
+        <button type="button" class="persona-card ${c.hero ? 'is-hero-pick' : ''} ${active ? 'is-active' : ''}" data-persona="${c.id}" aria-pressed="${active}">
+          <div>
+            <div class="persona-top">
+              <span class="persona-tag">${c.tag}</span>
+              ${active ? '<span class="persona-active-dot">● 目前檢視中</span>' : ''}
+            </div>
+            <div class="persona-title" style="margin-block-start:0.3rem;">${c.title}</div>
+            <div class="persona-desc" style="margin-block-start:0.2rem;">${c.desc}</div>
+          </div>
+          <div class="persona-stats">
+            <span class="persona-money" style="color:${r.color};">拿回 ${fmtWan(r.finalUsd)}</span>
+            <span class="persona-risk">最慘跌 ${r.mddPct.toFixed(1)}%</span>
+          </div>
+        </button>
+      `;
+    }).join('');
+
+    for (const btn of grid.querySelectorAll('[data-persona]')) {
+      btn.onclick = () => {
+        const pid = btn.dataset.persona;
+        state.hiddenPlanIds.delete(pid);
+        if (pid === 'p_live_custom') {
+          state.selectedPlanId = pid;
+          renderLab();
+        } else {
+          loadPlanIntoCustom(pid, true);
+        }
+      };
+    }
+  }
+
   function renderLab() {
     const sc = getScenario();
     const sel = getSelectedResult();
     const spy = getSpyBenchmarkResult();
     const spoken = SPOKEN_QA[sc.id];
+    const fr = SCENARIO_FRIENDLY[sc.id];
 
     // Hero
-    $('heroBadge').textContent = sc.badge + (state.useTwd0050 ? ' · 原幣口徑' : ' · 美金計價');
+    $('heroBadge').textContent = (fr ? fr.tag : sc.badge) + (state.useTwd0050 ? ' · 台幣原幣口徑' : ' · 美金計價');
     $('heroTitle').textContent = sc.title;
     $('heroTags').innerHTML = sc.macroTags.map(t => `<span class="macro-tag">${t}</span>`).join('');
     $('qaA').textContent = spoken ? spoken.A : sc.summaryA;
     $('qaB').textContent = spoken ? spoken.B : sc.summaryB;
     $('qaC').textContent = spoken ? spoken.C : sc.summaryC;
 
-    // KPI
+    renderQuickPersonas();
+
+    // KPI（白話體感翻譯）
     const diffSpy = sel.finalUsd - spy.finalUsd;
+    const mult = (sel.finalUsd / Math.max(1, sel.totalInvested)).toFixed(2);
+    const lostWan = ((sel.totalInvested * Math.abs(sel.mddPct) / 100) / 10000).toFixed(1);
+    const gradeInfo = getScoreGrade(sel.score, sel.mddPct);
+
     $('kpiInvested').textContent = fmtUsd(sel.totalInvested);
     $('kpiInvestedSub').textContent = state.annualAddition > 0
-      ? `期初 ${fmtWan(state.initialCapital)} ＋ 每年追加 ${fmtWan(state.annualAddition)}`
-      : `${sc.periodLabel}`;
+      ? `期初 ${fmtWan(state.initialCapital)} ＋ 每年加碼 ${fmtWan(state.annualAddition)}`
+      : `測試期間 ${sc.periodLabel}`;
 
     $('kpiFinal').textContent = fmtUsd(sel.finalUsd);
-    $('kpiFinalSub').innerHTML = `淨利 <strong>${fmtUsd(sel.netProfitUsd)}</strong> <span style="white-space:nowrap;">（較 SPY <span class="${diffSpy >= 0 ? 'pos' : 'neg'}">${diffSpy >= 0 ? '+' : '-'}${fmtWan(Math.abs(diffSpy))}</span>）</span>`;
+    $('kpiFinalSub').innerHTML = `本金翻 <strong>${mult} 倍</strong> · <span style="white-space:nowrap;">比純買美股 <span class="${diffSpy >= 0 ? 'pos' : 'neg'}">${diffSpy >= 0 ? '多賺 +' : '少賺 -'}${fmtWan(Math.abs(diffSpy))}</span></span>`;
 
     $('kpiCagr').textContent = fmtPct(sel.cagrPct);
-    $('kpiCagrSub').textContent = `總報酬 ${fmtPct(sel.totalReturnPct)} · 夏普 ${sel.sharpe}`;
+    $('kpiCagrSub').textContent = `總共賺 ${fmtPct(sel.totalReturnPct)} · 穩健度(夏普) ${sel.sharpe}`;
 
     $('kpiMdd').textContent = sel.mddPct.toFixed(2) + '%';
-    $('kpiMddSub').textContent = `谷底 ${sel.mddTroughDate} · ${sel.recoveryDays != null ? `${sel.recoveryDays}天回前高` : '尚未創高'}`;
+    $('kpiMddSub').innerHTML = `等於最多暫時縮水 <strong>$${lostWan}萬</strong> · ${sel.recoveryDays != null ? `${sel.recoveryDays}天漲回` : '尚未回前高'}`;
 
-    $('kpiScore').textContent = sel.score + ' 分';
-    $('kpiScoreSub').textContent = `${sel.shortName} · 攻勢 ${sel.trades.filter(t => t.type === 'attack').length} 次`;
+    $('kpiScore').textContent = `${sel.score} 分（${gradeInfo.grade}）`;
+    $('kpiScoreSub').textContent = `${gradeInfo.comment}`;
 
     syncControlPanel();
 
-    // 圖表標題 + 互動圖例列 + 即時策略說明＆MDD摘要條
-    $('chartStrategyTitle').textContent = `目前聚焦：${sel.name}`;
+    // 圖表標題 + 清爽互動圖例列 + 即時白話說明條
+    $('chartStrategyTitle').textContent = `目前看這條：${sel.name}`;
     renderLegendBar();
     renderFocusBriefBar(state.hoverPlanId || hoverScatterPlanId || state.selectedPlanId);
     drawMainChart();
 
-    // 逐年結算（含當年度日線最大回撤 MDD！）
-    $('yearlyTitle').textContent = `💰 逐年實拿金額 ＆ 當年度 MDD（${sel.shortName}）`;
+    // 逐年結算（含當年度盤中最慘跌幅）
+    $('yearlyTitle').textContent = `💰 每一年底帳戶剩多少錢？當年盤中最慘跌多少？（${sel.shortName}）`;
     $('yearlyStrip').innerHTML = sel.yearly.map(y => `
-      <div class="yr-box ${y.tradeCount > 0 ? 'has-attack' : ''}" title="當年最大回撤：${y.mddPeakDate} → ${y.mddTroughDate}">
-        <div class="yr-title"><span>${y.year}</span>${y.tradeCount > 0 ? '<span>⚡</span>' : ''}</div>
+      <div class="yr-box ${y.tradeCount > 0 ? 'has-attack' : ''}" title="當年最慘下跌區間：${y.mddPeakDate} → ${y.mddTroughDate}">
+        <div class="yr-title"><span>${y.year}</span>${y.tradeCount > 0 ? '<span title="當年有啟動大跌抄底或收割">⚡</span>' : ''}</div>
         <div class="yr-money">${fmtWan(y.balanceUsd)}</div>
-        <div class="yr-ret ${y.returnPct >= 0 ? 'pos' : 'neg'}">報酬 ${fmtPct(y.returnPct)}</div>
-        <div style="font-size:0.74rem;font-weight:700;color:#b91c1c;margin-block-start:2px;">MDD ${Number(y.mddPct || 0).toFixed(1)}%</div>
+        <div class="yr-ret ${y.returnPct >= 0 ? 'pos' : 'neg'}">整年 ${fmtPct(y.returnPct)}</div>
+        <div style="font-size:0.73rem;font-weight:700;color:#b91c1c;margin-block-start:2px;">最慘跌 ${Number(y.mddPct || 0).toFixed(1)}%</div>
       </div>
     `).join('');
 
@@ -374,32 +497,43 @@
     const mVals = res.yearly.map(y => ({ yr: y.year, mdd: Number(y.mddPct || 0) }));
     const avgMdd = mVals.reduce((a, b) => a + b.mdd, 0) / Math.max(1, mVals.length);
     const worst = mVals.reduce((w, cur) => (cur.mdd < w.mdd ? cur : w), mVals[0] || { yr: '—', mdd: 0 });
+    const gInfo = getScoreGrade(res.score, res.mddPct);
     bar.style.borderInlineStartColor = res.color;
     bar.innerHTML = `
-      <div style="flex:1;min-inline-size:220px;line-height:1.45;">
+      <div style="flex:1;min-inline-size:220px;line-height:1.5;">
         <strong style="color:#0f172a;">
           <span style="display:inline-block;inline-size:9px;block-size:9px;border-radius:50%;background:${res.color};margin-inline-end:4px;"></span>
-          ${res.shortName}
+          💡 ${res.shortName}
         </strong>
-        <span style="color:#475569;">：${ENG.describeStrategyRule(pObj)}</span>
+        <span style="color:#334155;">：${ENG.describeStrategyRule(pObj)}</span>
       </div>
       <div class="focus-brief-badges">
-        <span class="mdd-mini-pill">全期 MDD ${res.mddPct.toFixed(1)}%</span>
-        <span class="mdd-mini-pill is-soft">最慘 ${worst.yr}：${worst.mdd.toFixed(1)}%</span>
-        <span class="mdd-mini-pill is-soft">平均年 MDD ${avgMdd.toFixed(1)}%</span>
-        <span class="mdd-mini-pill is-score">戰力 ${res.score} 分</span>
+        <span class="mdd-mini-pill">中途最慘跌 ${res.mddPct.toFixed(1)}%</span>
+        <span class="mdd-mini-pill is-soft">最痛在 ${worst.yr} (${worst.mdd.toFixed(1)}%)</span>
+        <span class="mdd-mini-pill is-soft">平均每年盤中跌 ${avgMdd.toFixed(1)}%</span>
+        <span class="mdd-mini-pill is-score">${res.score} 分 · ${gInfo.grade}</span>
       </div>
     `;
   }
 
   function renderLegendBar() {
     const bar = $('chartLegendBar');
+    const tray = $('moreLinesTray');
+    const moreBtn = $('btnToggleMoreLines');
     $('legendToolbar').hidden = state.chartMode === 'scatter';
-    bar.innerHTML = state.results.map(r => {
-      const isHidden = state.hiddenPlanIds.has(r.planId);
+    if (state.chartMode === 'scatter') {
+      tray.hidden = true;
+      return;
+    }
+
+    const pool = state.results.filter(r => state.customDirty || r.planId !== 'p_live_custom' || state.selectedPlanId === 'p_live_custom');
+    const visibleList = pool.filter(r => !state.hiddenPlanIds.has(r.planId));
+    const hiddenList = pool.filter(r => state.hiddenPlanIds.has(r.planId));
+
+    bar.innerHTML = visibleList.map(r => {
       const isFocus = r.planId === state.selectedPlanId;
       return `
-        <button type="button" class="legend-pill ${isFocus ? 'is-focused' : ''} ${isHidden ? 'is-hidden' : ''}" data-leg="${r.planId}" title="滑過看說明與 MDD；點擊顯示／隱藏">
+        <button type="button" class="legend-pill ${isFocus ? 'is-focused' : ''}" data-leg="${r.planId}" title="滑過高亮此線；點一下聚焦，再點一下可暫時收起">
           <span class="legend-swatch ${r.dashed ? 'is-dashed' : ''}" style="color:${r.color};"></span>
           <span>${r.shortName}</span>
           <span style="color:${r.color};font-weight:800;">${fmtWan(r.finalUsd)}</span>
@@ -407,7 +541,32 @@
       `;
     }).join('');
 
-    for (const pill of bar.querySelectorAll('[data-leg]')) {
+    if (moreBtn) {
+      moreBtn.setAttribute('aria-expanded', String(state.showMoreLines));
+      moreBtn.textContent = state.showMoreLines
+        ? '🔼 收起其他比較線'
+        : (hiddenList.length > 0 ? `➕ 加入其他線 (${hiddenList.length})` : '✅ 已全部顯示');
+    }
+
+    if (state.showMoreLines && hiddenList.length > 0) {
+      tray.hidden = false;
+      tray.innerHTML =
+        `<div style="font-size:0.75rem;font-weight:700;color:#475569;margin-block-end:0.38rem;">點一下就能把該條線加進上方圖表一起比較（再點圖上已聚焦的標籤可收起）：</div>` +
+        `<div class="legend-bar">` +
+        hiddenList.map(r => `
+          <button type="button" class="legend-pill is-hidden" data-leg="${r.planId}" title="點擊加入圖表">
+            <span class="legend-swatch ${r.dashed ? 'is-dashed' : ''}" style="color:${r.color};"></span>
+            <span>＋ ${r.shortName}</span>
+            <span style="color:#64748b;font-weight:700;">${fmtWan(r.finalUsd)}</span>
+          </button>
+        `).join('') +
+        `</div>`;
+    } else {
+      tray.hidden = true;
+      tray.innerHTML = '';
+    }
+
+    for (const pill of document.querySelectorAll('#chartLegendBar [data-leg], #moreLinesTray [data-leg]')) {
       const pid = pill.dataset.leg;
       pill.onmouseenter = () => {
         renderFocusBriefBar(pid);
@@ -424,8 +583,10 @@
         if (state.hiddenPlanIds.has(pid)) {
           state.hiddenPlanIds.delete(pid);
           state.selectedPlanId = pid;
-        } else if (state.selectedPlanId === pid && state.results.length - state.hiddenPlanIds.size > 1) {
+        } else if (state.selectedPlanId === pid && visibleList.length > 1) {
           state.hiddenPlanIds.add(pid);
+          const nextVis = visibleList.find(r => r.planId !== pid);
+          if (nextVis) state.selectedPlanId = nextVis.planId;
         } else {
           state.selectedPlanId = pid;
         }
@@ -466,17 +627,56 @@
       $('dcaLivePreview').textContent = '';
     }
 
+    const capSummaryEl = $('capitalQuickSummary');
+    if (capSummaryEl) {
+      const addPart = state.annualAddition > 0 ? `＋每年 ${fmtWan(state.annualAddition)}` : '';
+      const modePart = cp.mode === 'cash_dca' ? `留短債分 ${cp.dcaMonths || 36} 期買` : '單筆投入';
+      const fxPart = state.useTwd0050 ? ' · 台幣原幣' : '';
+      capSummaryEl.textContent = `💰 本金 ${fmtWan(state.initialCapital)}${addPart} · ${modePart}${fxPart}`;
+    }
+    if (cp.mode === 'cash_dca' || state.annualAddition > 0) {
+      const dr = $('capitalDrawer');
+      if (dr) dr.open = true;
+    }
+
     let sum = 0;
+    const activeSegs = [];
     for (const k of getActiveAssetKeys()) {
       const val = Number(cp.weights[k] || 0);
       sum += val;
+      if (val > 0) activeSegs.push({ key: k, val, info: ASSET_LABELS[k] });
       const rEl = $(`rng_${k}`), nEl = $(`num_${k}`);
       if (rEl) rEl.value = val;
       if (nEl) nEl.value = val;
     }
     const sumEl = $('weightSumText');
-    sumEl.textContent = sum === 100 ? '合計：100%（已配平）' : `合計：${sum}%（自動按比例配平）`;
+    sumEl.textContent = sum === 100 ? '合計：100%（剛好）' : `合計：${sum}%（系統會自動按比例換算成 100%）`;
     sumEl.style.color = sum === 100 ? '#15803d' : '#b45309';
+
+    // 彩色資產比例視覺條（一眼看懂成長股 vs 防禦池比重！）
+    const vBar = $('allocVisualBar');
+    const vLeg = $('allocVisualLegend');
+    if (vBar && vLeg) {
+      if (sum <= 0) {
+        vBar.innerHTML = `<div class="alloc-seg" style="inline-size:100%;background:#2563eb;"></div>`;
+        vLeg.innerHTML = `<span><span class="alloc-dot" style="background:#2563eb;"></span>美股SPY 100%</span>`;
+      } else {
+        let defPct = 0;
+        const splvIsDef = ENG.isSplvDefenseActive(cp, cp.weights);
+        vBar.innerHTML = activeSegs.map(s => {
+          const pct = (s.val / sum) * 100;
+          if (s.info.isDef || (s.key === 'SPLV' && splvIsDef)) defPct += pct;
+          return `<div class="alloc-seg" style="inline-size:${pct.toFixed(2)}%;background:${s.info.color};" title="${s.info.mini} ${pct.toFixed(1)}%"></div>`;
+        }).join('');
+        const eqPct = Math.max(0, 100 - defPct);
+        vLeg.innerHTML =
+          activeSegs.map(s => {
+            const pct = Math.round((s.val / sum) * 100);
+            return `<span><span class="alloc-dot" style="background:${s.info.color};"></span>${s.info.mini} ${pct}%</span>`;
+          }).join('') +
+          `<span style="margin-inline-start:auto;color:#475569;">📈 股票 ${Math.round(eqPct)}% ｜ 🛡️ 防禦 ${Math.round(defPct)}%</span>`;
+      }
+    }
 
     // 三步驟攻勢流程卡
     const atk = cp.attack;
@@ -610,32 +810,36 @@
 
   function renderTradeTimeline(sel) {
     const box = $('tradeTimeline');
-    $('tradeSectionTitle').textContent = `⚡ 動態攻勢交易明細（${sel.shortName} · ${sel.trades.length} 筆）`;
+    const drawer = $('tradeDrawer');
+    $('tradeSectionTitle').textContent = `⚡ 每次大跌抄底與漲回收割紀錄（${sel.shortName} · 共 ${sel.trades.length} 筆）`;
     if (!sel.trades.length) {
+      if (drawer) drawer.open = false;
       const planObj = getAllActivePlans().find(p => p.id === sel.planId);
       box.innerHTML = planObj?.attack?.enabled
-        ? `<div class="trade-item"><div><strong>⚠️ 本區間 0 次觸發（門檻過深踏空）</strong><div style="font-size:0.83rem;color:#475569;">設定跌幅 -${planObj.attack.dropPct}% 深於本區間大盤實際最大回撤。可點左側「-28% 推薦」或展開細調改用「台美雙引擎」。</div></div></div>`
-        : `<div style="font-size:0.84rem;color:#64748b;">此為固定比例／再平衡策略，期間無額外動態抄底動作。</div>`;
+        ? `<div class="trade-item"><div><strong>⚠️ 這段期間 0 次觸發（設定跌幅太深，沒跌到那裡）</strong><div style="font-size:0.83rem;color:#475569;">你設的 -${planObj.attack.dropPct}% 比這段期間大盤最慘跌幅還深。可點左欄「-28% 推薦」試試看！</div></div></div>`
+        : `<div style="font-size:0.84rem;color:#64748b;">此做法為穩健固定比例／定期調回，期間沒有額外搬動防禦資金抄底。</div>`;
       return;
     }
+    if (drawer) drawer.open = sel.trades.length <= 8;
     box.innerHTML = sel.trades.map(t => `
       <div class="trade-item ${t.type === 'harvest' ? 'is-harvest' : ''}">
         <div class="trade-date">${t.date}</div>
         <div>
           <strong>${t.type === 'harvest' ? '🛡️ ' : '⚡ '}${t.title}</strong>
-          <div style="font-size:0.82rem;color:#334155;">${t.detail}（當日資產 <strong>${fmtUsd(t.portfolioUsd)}</strong>）</div>
+          <div style="font-size:0.82rem;color:#334155;">${t.detail}（當日帳戶總額 <strong>${fmtUsd(t.portfolioUsd)}</strong>）</div>
         </div>
       </div>
     `).join('');
   }
 
   function renderStrategyTable(spy) {
-    $('tableModeHint').textContent = state.advancedMode ? '目前顯示：基本版 ＋ 進階學派全部策略' : '目前顯示：基本版（老師 6 標的）';
+    $('tableModeHint').textContent = state.advancedMode ? '目前範圍：基本 6 標的 ＋ 進階 3 學派' : '目前範圍：課堂基本 6 標的';
     const tbody = $('strategyTableBody');
-    tbody.innerHTML = state.results.map(r => {
+    const visibleRows = state.results.filter(r => state.customDirty || r.planId !== 'p_live_custom' || state.selectedPlanId === 'p_live_custom');
+    tbody.innerHTML = visibleRows.map(r => {
       const isSel = r.planId === state.selectedPlanId;
       const diff = r.finalUsd - spy.finalUsd;
-      const scoreCls = r.score >= 70 ? 'score-high' : (r.score >= 55 ? 'score-mid' : 'score-low');
+      const gInfo = getScoreGrade(r.score, r.mddPct);
       const atkCount = r.trades.filter(t => t.type === 'attack').length;
       const tierBadge = r.tier === 'advanced' ? '<span class="tier-tag tier-adv">進階</span>' : '';
       return `
@@ -644,14 +848,14 @@
             <span style="display:inline-block;inline-size:10px;block-size:10px;border-radius:50%;background:${r.color};margin-inline-end:6px;"></span>
             ${r.name}${tierBadge}
           </th>
-          <td data-label="戰力分"><span class="score-pill ${scoreCls}">${r.score} 分</span></td>
-          <td data-label="最後拿到"><strong>${fmtUsd(r.finalUsd)}</strong></td>
-          <td data-label="贏 SPY" class="${diff >= 0 ? 'pos' : 'neg'}">${diff >= 0 ? '+' : '-'}${fmtWan(Math.abs(diff))}</td>
-          <td data-label="每年賺" class="${r.cagrPct >= 0 ? 'pos' : 'neg'}"><strong>${fmtPct(r.cagrPct)}</strong></td>
-          <td data-label="最多跌" class="neg">${r.mddPct.toFixed(2)}%</td>
-          <td data-label="攻勢">${atkCount > 0 ? `⚡ ${atkCount} 次` : '0 次'}</td>
-          <td data-label="調整">
-            <button type="button" class="btn" style="padding:0.18rem 0.5rem;font-size:0.75rem;" data-clone="${r.planId}">套用</button>
+          <td data-label="推薦評級"><span class="score-pill ${gInfo.pillCls}">${r.score} 分 · ${gInfo.grade}</span></td>
+          <td data-label="最後拿回"><strong>${fmtUsd(r.finalUsd)}</strong></td>
+          <td data-label="比純買美股" class="${diff >= 0 ? 'pos' : 'neg'}">${diff >= 0 ? '多 +' : '少 -'}${fmtWan(Math.abs(diff))}</td>
+          <td data-label="平均每年賺" class="${r.cagrPct >= 0 ? 'pos' : 'neg'}"><strong>${fmtPct(r.cagrPct)}</strong></td>
+          <td data-label="中途最慘跌" class="neg">${r.mddPct.toFixed(2)}%</td>
+          <td data-label="大跌抄底">${atkCount > 0 ? `⚡ ${atkCount} 次` : '無'}</td>
+          <td data-label="微調">
+            <button type="button" class="btn" style="padding:0.18rem 0.5rem;font-size:0.75rem;" data-clone="${r.planId}">載入微調</button>
           </td>
         </tr>
       `;
@@ -694,15 +898,15 @@
     const years = state.results[0].yearly.map(y => y.year);
     const mode = state.stratMddMode; // 'mdd' | 'both'
 
-    // 找出每一年最抗跌（MDD 數字最大，例如 -4.5% > -33.7%）之值
+    const matrixRows = state.results.filter(r => state.customDirty || r.planId !== 'p_live_custom' || state.selectedPlanId === 'p_live_custom');
     const bestByYear = years.map((_, yi) =>
-      Math.max(...state.results.map(r => Number(r.yearly[yi]?.mddPct ?? -999)))
+      Math.max(...matrixRows.map(r => Number(r.yearly[yi]?.mddPct ?? -999)))
     );
 
     head.innerHTML = `<tr>
-      <th>策略名稱</th>
-      <th>全期 MDD</th>
-      <th>平均年 MDD</th>
+      <th>策略做法</th>
+      <th>全程最慘</th>
+      <th>平均每年跌</th>
       ${years.map(y => `<th>${y.replace(' (至', '<br><small>(至').replace('月)', '月)</small>')}</th>`).join('')}
     </tr>`;
 
@@ -713,7 +917,7 @@
       return 'background:#f0fdf4;color:#166534;';
     };
 
-    body.innerHTML = state.results.map(r => {
+    body.innerHTML = matrixRows.map(r => {
       const isSel = r.planId === state.selectedPlanId;
       const mVals = r.yearly.map(y => Number(y.mddPct || 0));
       const avgMdd = mVals.reduce((a, b) => a + b, 0) / Math.max(1, mVals.length);
@@ -759,7 +963,7 @@
     }
   }
 
-  function loadPlanIntoCustom(planId) {
+  function loadPlanIntoCustom(planId, keepFocusOnPreset = false) {
     const src = [state.customPlan, ...state.plans].find(p => p.id === planId);
     if (!src) return;
     if (src.tier === 'advanced' && !state.advancedMode) {
@@ -783,8 +987,14 @@
       splvAsDefense: src.attack?.splvAsDefense === 'when_no_bond' ? 'when_no_bond' : 'never',
       splvMinGapPct: Number(src.attack?.splvMinGapPct || 0)
     };
-    state.selectedPlanId = 'p_live_custom';
-    state.hiddenPlanIds.delete('p_live_custom');
+    if (keepFocusOnPreset && planId !== 'p_live_custom') {
+      state.selectedPlanId = planId;
+      state.hiddenPlanIds.delete(planId);
+    } else {
+      state.customDirty = true;
+      state.selectedPlanId = 'p_live_custom';
+      state.hiddenPlanIds.delete('p_live_custom');
+    }
     recomputeAll(false);
     renderLab();
   }
@@ -859,7 +1069,7 @@
   }
 
   // =====================================================
-  // 🎬 數據驅動 PPT 簡報播放模式（8 頁皆搭配專屬即時圖表！）
+  // 🎬 資料驅動 PPT 簡報播放模式（8 頁皆搭配專屬即時圖表！）
   // =====================================================
   function computeG7Cache() {
     const sc7 = DATA.scenarios[0];
@@ -1322,7 +1532,7 @@
   }
 
   // =====================================================
-  // 匯出下載（.md 完整保留 27 年原始課堂數據 + 查核報告 / JSON 預覽 / CSV）
+  // 匯出下載（.md 完整保留 27 年原始課堂資料 + 查核報告 / JSON 預覽 / CSV）
   // =====================================================
   function triggerDownload(filename, content, mime) {
     const blob = new Blob([content], { type: mime });
@@ -1460,11 +1670,11 @@
         : [`- 本策略於此區間無動態攻擊成交紀錄。`]),
       ``,
       `## 五、右側課堂附表資料來源查核摘要`,
-      `- **2026 截止日差異**：課堂原始附表 2026 列數據（SPY \`+4.23%\`、T-Bill \`+3.49%\`、IEF \`-1.05%\`、GLD \`-14.01%\`）經逐日核對為 **2026-12-11 收盤 YTD**；左側題目指定第七組區間至 \`2026/11\`（截至 2026-11-30 SPY 為 \`+8.32%\`）。`,
+      `- **2026 截止日差異**：課堂原始附表 2026 列資料（SPY \`+4.23%\`、T-Bill \`+3.49%\`、IEF \`-1.05%\`、GLD \`-14.01%\`）經逐日核對為 **2026-12-11 收盤 YTD**；左側題目指定第七組區間至 \`2026/11\`（截至 2026-11-30 SPY 為 \`+8.32%\`）。`,
       `- **掛牌前代理來源**：\`0050\`（2003/06 掛牌，已校正 2025/06/18 一拆四分割）2000–2002 吻合加權價格指數 \`^TWII\`（不含息）；\`1-3月 T-Bill\` 2008 起吻合 \`BIL\`（零利率期扣管理費故微負）；\`IEF\` 2000–2002 吻合 \`VFITX\`；\`PDBC\` 2007–2014 吻合姊妹基金 \`DBC\`；\`GLD\` 2000–2004 為倫敦現貨金價。`,
       ``,
       `## 六、附錄（完整保留）：2000–2026 課堂原始年度報酬率表（單位：%）`,
-      `> 左 6 欄為老師／學員整理之原始財表數據一字不刪；右 4 欄為本系統補充之 0050(USD 含匯差) 與三大因子學派（QQQ、SPMO、SPLV）參考數據（2026 年另附 11/30 題目口徑對照列）。`,
+      `> 左 6 欄為老師／學員整理之原始財表資料一字不刪；右 4 欄為本系統補充之 0050(USD 含匯差) 與三大因子學派（QQQ、SPMO、SPLV）參考資料（2026 年另附 11/30 題目口徑對照列）。`,
       ``,
       `| 年份 | SPY (原表) | 0050 台幣 (原表) | 1-3月 T-Bill (原表) | IEF (原表) | PDBC (原表) | GLD (原表) | 0050 USD (補充) | QQQ 科技 (補充) | SPMO 動能 (補充) | SPLV 低波 (補充) |`,
       `| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |`,
@@ -1681,7 +1891,7 @@
     rows.push(['2026(題目11/30)', nov26.SPY, nov26.TW0050_TWD, nov26.TBILL, nov26.IEF, nov26.PDBC, nov26.GLD, nov26.TW0050_USD, nov26.QQQ, nov26.SPMO, nov26.SPLV]);
 
     const csvText = '\uFEFF' + rows.map(r => r.map(csvCell).join(',')).join('\r\n');
-    triggerDownload(`102課程完整數據_${sc.id}.csv`, csvText, 'text/csv;charset=utf-8');
+    triggerDownload(`102課程完整資料_${sc.id}.csv`, csvText, 'text/csv;charset=utf-8');
   }
 
   // =====================================================
@@ -1804,8 +2014,17 @@
       const csvText = '\uFEFF' + rows.map(r => r.map(csvCell).join(',')).join('\r\n');
       triggerDownload(`主測試_策略逐年MDD矩陣_${sc.id}.csv`, csvText, 'text/csv;charset=utf-8');
     };
-    $('btnExportMd').onclick = exportMarkdownReport;
-    $('btnExportCsv').onclick = exportCsvData;
+    const expDrop = $('exportDropdown');
+    const closeExpMenu = () => { if (expDrop) expDrop.open = false; };
+    document.addEventListener('click', (e) => {
+      if (expDrop && expDrop.open && !expDrop.contains(e.target)) expDrop.open = false;
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && expDrop && expDrop.open) expDrop.open = false;
+    });
+
+    $('btnExportMd').onclick = () => { closeExpMenu(); exportMarkdownReport(); };
+    $('btnExportCsv').onclick = () => { closeExpMenu(); exportCsvData(); };
     $('btnExportAnnualCsv').onclick = () => {
       const mm = getAssetAnnualMddMap();
       const cks = ['SPY', 'TW0050_TWD', 'TBILL', 'IEF', 'PDBC', 'GLD', 'TW0050_USD', 'QQQ', 'SPMO', 'SPLV'];
@@ -1834,6 +2053,7 @@
 
     const jsonDlg = $('jsonDialog');
     $('btnPreviewJson').onclick = () => {
+      closeExpMenu();
       $('jsonPreviewBox').textContent = JSON.stringify(buildStrategyJsonObject(), null, 2);
       jsonDlg.showModal();
     };
@@ -1867,9 +2087,7 @@
         }
         state.customPlan.weights[maxKey] += (100 - running);
       }
-      state.selectedPlanId = 'p_live_custom';
-      recomputeAll(false);
-      renderLab();
+      activateCustomEdit();
     };
 
     $('inpInitial').onchange = (e) => { state.initialCapital = Math.max(10000, Number(e.target.value) || 1000000); recomputeAll(false); renderLab(); };
@@ -1878,35 +2096,29 @@
     $('selExecMode').onchange = (e) => {
       state.customPlan.mode = e.target.value;
       if (state.customPlan.mode === 'cash_dca' && (state.customPlan.weights.TBILL || 0) < 10) state.customPlan.weights.TBILL = 30;
-      state.selectedPlanId = 'p_live_custom';
-      recomputeAll(false);
-      renderLab();
+      activateCustomEdit();
     };
-    $('selRebalance').onchange = (e) => { state.customPlan.rebalance = e.target.value; state.selectedPlanId = 'p_live_custom'; recomputeAll(false); renderLab(); };
-    $('inpDcaMonths').onchange = (e) => { state.customPlan.dcaMonths = Math.max(6, Math.min(120, Number(e.target.value) || 36)); state.selectedPlanId = 'p_live_custom'; recomputeAll(false); renderLab(); };
-    $('chkDcaBoost').onchange = (e) => { state.customPlan.dcaDipBoost = e.target.checked; state.selectedPlanId = 'p_live_custom'; recomputeAll(false); renderLab(); };
+    $('selRebalance').onchange = (e) => { state.customPlan.rebalance = e.target.value; activateCustomEdit(); };
+    $('inpDcaMonths').onchange = (e) => { state.customPlan.dcaMonths = Math.max(6, Math.min(120, Number(e.target.value) || 36)); activateCustomEdit(); };
+    $('chkDcaBoost').onchange = (e) => { state.customPlan.dcaDipBoost = e.target.checked; activateCustomEdit(); };
 
     // 攻勢控制
-    $('chkAttackEnabled').onchange = (e) => { state.customPlan.attack.enabled = e.target.checked; state.selectedPlanId = 'p_live_custom'; recomputeAll(false); renderLab(); };
-    $('selSignalMode').onchange = (e) => { state.customPlan.attack.signalMode = e.target.value; state.selectedPlanId = 'p_live_custom'; recomputeAll(false); renderLab(); };
-    $('rngDropPct').oninput = (e) => { state.customPlan.attack.enabled = true; state.customPlan.attack.dropPct = Number(e.target.value); state.selectedPlanId = 'p_live_custom'; recomputeAll(false); renderLab(); };
+    $('chkAttackEnabled').onchange = (e) => { state.customPlan.attack.enabled = e.target.checked; activateCustomEdit(); };
+    $('selSignalMode').onchange = (e) => { state.customPlan.attack.signalMode = e.target.value; activateCustomEdit(); };
+    $('rngDropPct').oninput = (e) => { state.customPlan.attack.enabled = true; state.customPlan.attack.dropPct = Number(e.target.value); activateCustomEdit(); };
     for (const btn of document.querySelectorAll('[data-drop-chip]')) {
       btn.onclick = () => {
         const d = Number(btn.dataset.dropChip);
         state.customPlan.attack.enabled = d > 0;
         if (d > 0) state.customPlan.attack.dropPct = d;
-        state.selectedPlanId = 'p_live_custom';
-        recomputeAll(false);
-        renderLab();
+        activateCustomEdit();
       };
     }
     for (const btn of document.querySelectorAll('[data-cut-chip]')) {
       btn.onclick = () => {
         state.customPlan.attack.enabled = true;
         state.customPlan.attack.cutDefensePct = Number(btn.dataset.cutChip);
-        state.selectedPlanId = 'p_live_custom';
-        recomputeAll(false);
-        renderLab();
+        activateCustomEdit();
       };
     }
     for (const btn of document.querySelectorAll('[data-entry-style]')) {
@@ -1914,9 +2126,7 @@
         state.customPlan.attack.enabled = true;
         state.customPlan.attack.entryStyle = btn.dataset.entryStyle === 'staged_10' ? 'staged_10' : 'all_in';
         if (!state.customPlan.attack.pacing) state.customPlan.attack.pacing = { ...ENG.DEFAULT_PACING };
-        state.selectedPlanId = 'p_live_custom';
-        recomputeAll(false);
-        renderLab();
+        activateCustomEdit();
       };
     }
     const updatePacingField = (key, raw, isBool = false) => {
@@ -1925,9 +2135,7 @@
       state.customPlan.attack.pacing = ENG.normalizePacing(cur);
       state.customPlan.attack.enabled = true;
       state.customPlan.attack.entryStyle = 'staged_10';
-      state.selectedPlanId = 'p_live_custom';
-      recomputeAll(false);
-      renderLab();
+      activateCustomEdit();
     };
     $('inpPacingFirst').onchange = (e) => updatePacingField('firstUnits', e.target.value);
     $('inpPacingCooldown').onchange = (e) => updatePacingField('cooldownTradingDays', e.target.value);
@@ -1939,19 +2147,15 @@
     $('inpPacingRightReb').onchange = (e) => updatePacingField('rightReboundPct', e.target.value);
     $('inpPacingRightUnits').onchange = (e) => updatePacingField('rightUnits', e.target.value);
     $('chkPacingMa60').onchange = (e) => updatePacingField('requireAboveMa60', e.target.checked, true);
-    $('selBuyTarget').onchange = (e) => { state.customPlan.attack.buyTarget = e.target.value; state.selectedPlanId = 'p_live_custom'; recomputeAll(false); renderLab(); };
-    $('selExitMode').onchange = (e) => { state.customPlan.attack.exitMode = e.target.value; state.selectedPlanId = 'p_live_custom'; recomputeAll(false); renderLab(); };
+    $('selBuyTarget').onchange = (e) => { state.customPlan.attack.buyTarget = e.target.value; activateCustomEdit(); };
+    $('selExitMode').onchange = (e) => { state.customPlan.attack.exitMode = e.target.value; activateCustomEdit(); };
     $('selSplvDefense').onchange = (e) => {
       state.customPlan.attack.splvAsDefense = e.target.value === 'when_no_bond' ? 'when_no_bond' : 'never';
-      state.selectedPlanId = 'p_live_custom';
-      recomputeAll(false);
-      renderLab();
+      activateCustomEdit();
     };
     $('inpSplvMinGap').onchange = (e) => {
       state.customPlan.attack.splvMinGapPct = Math.max(0, Math.min(25, Number(e.target.value) || 0));
-      state.selectedPlanId = 'p_live_custom';
-      recomputeAll(false);
-      renderLab();
+      activateCustomEdit();
     };
 
     $('btnSaveCustomPlan').onclick = () => {
@@ -1978,9 +2182,13 @@
       setTimeout(() => { $('btnCopyContract').textContent = '📋 複製文字'; }, 1600);
     };
 
-    // 圖例快捷
-    $('btnLegendCompact').onclick = () => { applyCompactLegendPreset(); renderLab(); };
-    $('btnLegendAll').onclick = () => { state.hiddenPlanIds.clear(); renderLab(); };
+    // 圖例快捷與「增減比較線」托盤
+    $('btnToggleMoreLines').onclick = () => {
+      state.showMoreLines = !state.showMoreLines;
+      renderLegendBar();
+    };
+    $('btnLegendCompact').onclick = () => { state.showMoreLines = false; applyCompactLegendPreset(); renderLab(); };
+    $('btnLegendAll').onclick = () => { state.showMoreLines = false; state.hiddenPlanIds.clear(); renderLab(); };
 
     // 圖表視角切換
     for (const btn of document.querySelectorAll('[data-chart-mode]')) {
